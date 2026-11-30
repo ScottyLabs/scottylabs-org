@@ -8,6 +8,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use crate::auth::oidc::OidcProvider;
 use crate::config::Config;
 use crate::db::{Phase, Readiness};
+use crate::export::Exports;
 use crate::last_good::LastGood;
 use crate::launch::Switches;
 use crate::media::MediaStore;
@@ -36,6 +37,8 @@ pub struct AppState {
     pub search_slots: Arc<Semaphore>,
     /// Database work for anonymous visitors (`/api/public/*` and the project page shells) runs in at most half the pool at once, so a burst of them while the database is slow, such as behind a held lock, cannot take every connection from the health check and the portal.
     pub public_slots: Arc<Semaphore>,
+    /// Content exports building or waiting to be downloaded (`crate::export`).
+    pub exports: Arc<Exports>,
 }
 
 impl AppState {
@@ -60,6 +63,7 @@ impl AppState {
         let public_slots = usize::try_from(db.options().get_max_connections() / 2)
             .unwrap_or(1)
             .max(1);
+        let exports = Arc::new(Exports::new(config.export_dir.clone()));
         Ok(Self {
             db,
             database: Readiness::new(Phase::Ready),
@@ -72,6 +76,7 @@ impl AppState {
             launch,
             search_slots: Arc::new(Semaphore::new(CONCURRENT_SEARCHES)),
             public_slots: Arc::new(Semaphore::new(public_slots)),
+            exports,
         })
     }
 

@@ -29,6 +29,8 @@ pub struct Config {
     pub analytics_origin: Option<String>,
     /// The public sections live until an admin saves a state, from `PUBLIC_SECTIONS` or the host (`launch::default_sections`).
     pub public_sections: Sections,
+    /// Where content exports are built and wait to be downloaded (`crate::export`), from `EXPORT_DIR`, or a directory in `/tmp` named after the bind address, so two services on one host never share one.
+    pub export_dir: PathBuf,
 }
 
 #[derive(Clone, Debug)]
@@ -107,6 +109,7 @@ impl Config {
         let governance_sync =
             governance_sync_enabled(var("GOVERNANCE_SYNC").as_deref(), &dev_login)?;
         let public_sections = default_sections(var("PUBLIC_SECTIONS").as_deref(), &app_url)?;
+        let export_dir = export_dir(var("EXPORT_DIR"), &bind_addr)?;
 
         Ok(Self {
             database_url,
@@ -121,6 +124,7 @@ impl Config {
             governance_sync,
             analytics_origin: analytics_origin(&var),
             public_sections,
+            export_dir,
         })
     }
 
@@ -225,6 +229,22 @@ fn bind_address(explicit: Option<String>, port: Option<String>) -> String {
         (None, Some(port)) => format!("127.0.0.1:{port}"),
         (None, None) => "127.0.0.1:8080".into(),
     }
+}
+
+/// `EXPORT_DIR`, which must be absolute; unset, `/tmp/scottylabs-site-exports-<bind address>`. Not `TMPDIR`, which the dev shell sets to a new directory every time it starts, so the startup clean-up would never find the files a previous run left.
+fn export_dir(setting: Option<String>, bind_addr: &str) -> anyhow::Result<PathBuf> {
+    if let Some(dir) = setting {
+        let dir = PathBuf::from(dir);
+        if !dir.is_absolute() {
+            bail!("EXPORT_DIR must be an absolute path");
+        }
+        return Ok(dir);
+    }
+    let name: String = bind_addr
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    Ok(PathBuf::from("/tmp").join(format!("scottylabs-site-exports-{name}")))
 }
 
 /// `DATABASE_POOL_SIZE`, from 1 to [`db::MAX_POOL_SIZE`](crate::db::MAX_POOL_SIZE); [`db::DEFAULT_POOL_SIZE`](crate::db::DEFAULT_POOL_SIZE) when unset.
@@ -393,6 +413,34 @@ mod tests {
         ("DATABASE_URL", "postgresql:///site"),
         ("APP_URL", "https://scottylabs.org"),
     ];
+
+    #[test]
+    fn exports_go_where_export_dir_says_or_beside_the_bind_address() {
+        let config = Config::from_vars(vars(&[
+            BASE[0],
+            BASE[1],
+            ("SITE_BIND_ADDR", "127.0.0.1:8170"),
+        ]))
+        .unwrap();
+        assert_eq!(
+            config.export_dir,
+            PathBuf::from("/tmp/scottylabs-site-exports-127-0-0-1-8170")
+        );
+        let config = Config::from_vars(vars(&[
+            BASE[0],
+            BASE[1],
+            ("EXPORT_DIR", "/var/lib/site/exports"),
+        ]))
+        .unwrap();
+        assert_eq!(config.export_dir, PathBuf::from("/var/lib/site/exports"));
+        let error = Config::from_vars(vars(&[BASE[0], BASE[1], ("EXPORT_DIR", "exports")]))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("EXPORT_DIR must be an absolute path"),
+            "{error}"
+        );
+    }
 
     #[test]
     fn app_url_is_required() {

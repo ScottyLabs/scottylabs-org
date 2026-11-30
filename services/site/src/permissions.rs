@@ -252,6 +252,11 @@ pub fn can_change_public_sections(viewer: &Viewer) -> bool {
     is_admin(viewer)
 }
 
+/// Download an encrypted copy of the site's content (`crate::export`): every draft, everyone's contact details and roles, and the audit log if asked for. Admins only, and each export only by the admin who started it.
+pub fn can_export_content(viewer: &Viewer) -> bool {
+    is_admin(viewer)
+}
+
 // ---------------------------------------------------------------------------
 // Checking again inside a write
 
@@ -416,6 +421,18 @@ pub(crate) mod tests {
                 .collect(),
             lead_projects,
         }
+    }
+
+    #[test]
+    fn only_admins_export_the_content() {
+        let member = viewer(&[], vec![]);
+        let lead = viewer(&[(Role::Lead, Some(Committee::Events), true)], vec![]);
+        let director = viewer(&[(Role::Director, Some(Committee::Tech), true)], vec![]);
+        let admin = viewer(&[(Role::Admin, None, true)], vec![]);
+        for v in [&member, &lead, &director] {
+            assert!(!can_export_content(v));
+        }
+        assert!(can_export_content(&admin));
     }
 
     #[test]

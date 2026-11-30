@@ -60,6 +60,10 @@ pub fn config() -> Config {
         analytics_origin: None,
         // Local development shows every section until an admin hides one (`launch::default_sections`).
         public_sections: crate::launch::Sections::ALL,
+        // A directory of its own for every app a test builds, so tests never see each other's exports.
+        export_dir: std::env::temp_dir()
+            .join("sl-site-test-exports")
+            .join(Uuid::now_v7().simple().to_string()),
     }
 }
 

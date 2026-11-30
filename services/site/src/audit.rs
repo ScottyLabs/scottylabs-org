@@ -22,6 +22,8 @@ pub mod subject {
     pub const MEDIA: &str = "media";
     /// A section of the public site made live or hidden (`crate::launch`); `subject_id` is its name.
     pub const PUBLIC_SECTION: &str = "public_section";
+    /// A content export (`crate::export`); `subject_id` is its id.
+    pub const CONTENT_EXPORT: &str = "content_export";
 }
 
 /// Logged for review, but left out of Recent activity and the overview. Uploads and the cleanup's deletions: an editor adding a gallery would fill it (admins review uploads with `GET /api/media`). Sign-in events with no actor: anyone with an account, or a preview key, can repeat them as often as the rate limits allow, which would push every other entry out of the newest 50. Admin actions on sign-in (`auth.sessions_end`, `auth.link_reset`) and first links (`auth.link`) still show.
@@ -226,6 +228,7 @@ fn href_for(
             .and_then(|id| Uuid::parse_str(id).ok())
             .is_some_and(|id| permissions::can_view_project(viewer, id)),
         subject::PUBLIC_SECTION => permissions::can_change_public_sections(viewer),
+        subject::CONTENT_EXPORT => permissions::can_export_content(viewer),
         _ => true,
     };
     can_open
@@ -251,6 +254,7 @@ pub fn href(
         subject::PERSON => Some("/portal/people/".into()),
         subject::APPROVAL => Some("/portal/".into()),
         subject::PUBLIC_SECTION => Some("/portal/site/".into()),
+        subject::CONTENT_EXPORT => Some("/portal/export/".into()),
         _ => None,
     }
 }

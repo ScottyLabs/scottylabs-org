@@ -58,6 +58,7 @@ subtle = "2"
 thiserror = "2"
 tokio = { version = "1", features = [
   "fs",
+  "io-util",
   "macros",
   "net",
   "rt-multi-thread",
@@ -78,6 +79,13 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 unicode-normalization = "0.1"
 url = "2"
 uuid = { version = "1", features = ["serde", "v4", "v7"] }
+# Already built for sqlx and rustls; clears the content export's password from memory once its archive is written.
+zeroize = "1"
+# The content export: an AES-256 encrypted ZIP (WinZip AE-2) that 7-Zip, Keka, The Unarchiver and WinZip open with a password. Only AES and deflate; deflate runs on flate2's Rust backend, which the PNG encoder already builds, so uploads keep the compressor they had.
+zip = { version = "9.9", default-features = false, features = [
+  "aes-crypto",
+  "deflate-flate2",
+] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

@@ -7,6 +7,7 @@ mod blocks;
 mod config;
 mod db;
 mod error;
+mod export;
 mod host_redirect;
 mod json;
 mod last_good;
@@ -79,6 +80,23 @@ async fn run() -> anyhow::Result<()> {
     .await?;
     let listener = server::bind(&config.bind_addr).await?;
     tracing::info!(addr = %config.bind_addr, app_url = %config.app_url, "listening");
+
+    // After binding, so a second process that cannot bind leaves this one's exports alone. Every export lives in memory, so files from an earlier run are leftovers.
+    let exports = state.clone();
+    match tokio::task::spawn_blocking(move || exports.exports.prepare()).await {
+        Ok(Ok(removed)) => {
+            tracing::info!(dir = %config.export_dir.display(), removed, "content exports are ready")
+        }
+        Ok(Err(error)) => tracing::error!(
+            dir = %config.export_dir.display(),
+            error = %error,
+            "the content export directory cannot be used; exports will fail until it can"
+        ),
+        Err(error) => {
+            tracing::error!(error = %error, "preparing the content export directory stopped")
+        }
+    }
+    export::spawn_sweeper(state.clone());
 
     tokio::spawn({
         let state = state.clone();

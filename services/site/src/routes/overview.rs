@@ -1,7 +1,8 @@
 //! GET /api/overview: what is live in each section and what needs the viewer, scoped to their roles. See "Overview and activity" in docs/implementation/contract.md.
 
 mod attention;
-mod when;
+/// Pittsburgh time; the content export (`routes::export`) dates its archive with it too.
+pub(super) mod when;
 
 use axum::extract::State;
 use axum::routing::get;

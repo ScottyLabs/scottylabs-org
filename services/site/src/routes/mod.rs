@@ -6,6 +6,7 @@ mod approvals;
 mod auth;
 mod committee_pages;
 pub(crate) mod common;
+mod export;
 mod me;
 mod media;
 mod overview;
@@ -57,6 +58,7 @@ pub fn router(state: AppState) -> Router {
         .merge(overview::router())
         .merge(approvals::router())
         .merge(site::router())
+        .merge(export::router())
         .layer(DefaultBodyLimit::max(JSON_BODY_LIMIT))
         .merge(media::upload_router())
         .method_not_allowed_fallback(api_method_not_allowed)
