@@ -146,6 +146,15 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// Removes a test's export directory when the test ends.
+struct RemoveOnDrop(PathBuf);
+
+impl Drop for RemoveOnDrop {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 /// Holds a table that exports read and requests do not (the directors governance listed), so that exports started meanwhile stay building until the transaction ends.
 async fn hold_exports(db: &PgPool) -> sqlx::Transaction<'static, sqlx::Postgres> {
     let mut tx = db.begin().await.unwrap();
@@ -159,6 +168,7 @@ async fn hold_exports(db: &PgPool) -> sqlx::Transaction<'static, sqlx::Postgres>
 #[sqlx::test(migrations = "./migrations")]
 async fn only_admins_may_export(db: PgPool) {
     let (app, state) = seeded(&db).await;
+    let _cleanup = RemoveOnDrop(state.exports.dir().to_owned());
     for andrew_id in ["evanfost", "spchoksh", "newmember"] {
         let user = testing::persona(&db, andrew_id).await;
         let res = Req::get("/api/export/estimate")
@@ -205,6 +215,7 @@ async fn only_admins_may_export(db: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn an_export_opens_with_its_password_once_and_is_then_gone(db: PgPool) {
     let (app, state) = seeded(&db).await;
+    let _cleanup = RemoveOnDrop(state.exports.dir().to_owned());
     let thomas = testing::persona(&db, "tkanz").await;
 
     let estimate = Req::get("/api/export/estimate")
@@ -381,7 +392,8 @@ async fn the_archive_never_holds_secrets_or_session_material(db: PgPool) {
         dev_login: DevLogin::Keyed(MARKERS[9].into()),
         ..testing::config()
     };
-    let (app, _) = app_and_state(&db, config).await;
+    let (app, state) = app_and_state(&db, config).await;
+    let _cleanup = RemoveOnDrop(state.exports.dir().to_owned());
 
     // The admin signs in with Keycloak, so the session keeps its tokens; another session has a CSRF token from before 0701; a sign-in is half done.
     let thomas_id: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE andrew_id = 'tkanz'")
@@ -502,6 +514,7 @@ async fn the_archive_never_holds_secrets_or_session_material(db: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn passwords_are_checked_by_length_only(db: PgPool) {
     let (app, state) = seeded(&db).await;
+    let _cleanup = RemoveOnDrop(state.exports.dir().to_owned());
     let thomas = testing::persona(&db, "tkanz").await;
     let short = "Use a password of at least 12 characters.";
     for (password, message) in [
@@ -560,6 +573,7 @@ async fn passwords_are_checked_by_length_only(db: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 async fn one_export_at_a_time_two_at_once_and_five_an_hour(db: PgPool) {
     let (app, state) = seeded(&db).await;
+    let _cleanup = RemoveOnDrop(state.exports.dir().to_owned());
     let thomas = testing::persona(&db, "tkanz").await;
     let ann = testing::user(&db, "annadmin", &[(Role::Admin, None)]).await;
     let cy = testing::user(&db, "cyadmin", &[(Role::Admin, None)]).await;
@@ -764,6 +778,7 @@ fn a_download_is_taken_once_and_given_back_if_it_cannot_be_recorded() {
 #[sqlx::test(migrations = "./migrations")]
 async fn exports_nobody_downloads_are_deleted_after_fifteen_minutes(db: PgPool) {
     let (app, state) = seeded(&db).await;
+    let _cleanup = RemoveOnDrop(state.exports.dir().to_owned());
     let thomas = testing::persona(&db, "tkanz").await;
     let res = start(&app, &thomas, json!({ "includeAudit": true })).await;
     let id = id_of(&res);
@@ -845,6 +860,7 @@ async fn images_come_from_whichever_storage_holds_them(db: PgPool) {
     };
     crate::seed::run(&db, &testing::config()).await.unwrap();
     let (app, state) = app_and_state(&db, config).await;
+    let _cleanup = RemoveOnDrop(state.exports.dir().to_owned());
     let thomas = testing::persona(&db, "tkanz").await;
 
     // One upload goes to S3 through the API.
