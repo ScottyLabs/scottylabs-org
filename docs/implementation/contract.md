@@ -41,6 +41,7 @@ Local development runs Vite on port 5173 and the service on 127.0.0.1:8080. Vite
 | `PORTAL_DEV_LOGIN` | dev shell sets `1`; the preview profile defaults it to `1` | optional |
 | `GOVERNANCE_SYNC` | `1` or `0`; declared in `secretspec.toml` so a deployment can turn it off | optional. Unset, the governance sync runs everywhere except local development with open dev sign-in |
 | `PUBLIC_SECTIONS` | anywhere; a plain value declared in `secretspec.toml`, not a secret | optional. The public sections live until an admin saves a state on the Public site screen: `projects`, `committees` and `ticker`, separated by commas or spaces, or `all` or `none`; any other word stops startup. Unset, all are live when the `APP_URL` host is `localhost`, a loopback address or a `*.scottylabs.net` preview, and all are hidden on every other host, production included (see Changes, "2026-11-28, launch switches for the public pages") |
+| `ALLOW_SHARED_RELAY` | production; a plain value declared in `secretspec.toml`, not a secret | optional. `1` keeps Keycloak sign-in on for a production host whose `OAUTH_RELAY_URL` is the shared relay instead of its own callback, and logs a warning at every start; `0` or unset keeps the direct callback required. Any other value stops startup. Remove it once governance gives the prod client its direct callback (see "Ricochet relay") |
 | `PORTAL_DEV_LOGIN_KEY` | OpenBao, preview profile only | optional |
 | `SEED_DEMO_CONTENT` | dev shell and preview profile | optional |
 | `RUST_LOG` | anywhere | optional |
@@ -135,7 +136,7 @@ Bundled seed images live in `sites/web/static/seed/` and are referenced as `/see
 
 - Staging and previews share `https://oauth.scottylabs.org/oauth2/callback`, which sends the browser on to `state.return_to`. It refuses `www.scottylabs.org` and plain http.
 - Production uses a direct callback instead: `OAUTH_RELAY_URL` is the site's own callback, `https://scottylabs.org/api/auth/callback`, also the prod client's only redirect URI in Keycloak, and Keycloak redirects straight back with the same `code`, `state`, `session_state` and `iss`. The callback works the same either way; `state.return_to` is not used.
-- The service enforces this: when the `APP_URL` host is not `localhost`, a loopback address or a `*.scottylabs.net` host, and `OAUTH_RELAY_URL` is not exactly `<APP_URL>/api/auth/callback`, Keycloak sign-in stays off, startup logs one error naming the governance change, and `/api/auth/config` says `oidc: false`. Governance must change the prod client's redirect URI and the prod profile's `OAUTH_RELAY_URL` together; one without the other breaks sign-in.
+- The service enforces this: when the `APP_URL` host is not `localhost`, a loopback address or a `*.scottylabs.net` host, and `OAUTH_RELAY_URL` is not exactly `<APP_URL>/api/auth/callback`, Keycloak sign-in stays off, startup logs one error naming the governance change, and `/api/auth/config` says `oidc: false`. Governance must change the prod client's redirect URI and the prod profile's `OAUTH_RELAY_URL` together; one without the other breaks sign-in. Setting `ALLOW_SHARED_RELAY=1` keeps sign-in on through the shared relay instead, with a startup warning, until the direct callback is in place.
 - Development: kennel runs Ricochet as the pitchfork process `ricochet` on `127.0.0.1:8090` with `RICOCHET_DEV=1`, which accepts any http loopback `return_to`. The `scottylabs-org-dev` client allows only `http://localhost:8090/oauth2/callback`.
 - Open the portal at `http://localhost:5173` in development, not `http://127.0.0.1:5173`. Sign-in returns to `APP_URL` (`http://localhost:5173`), and the sign-in cookie set on another host is not sent there, so the callback ends with `error=expired`.
 - The pitchfork `site` process loads the dev profile's secrets with `secretspec export` before `cargo run`, as the dev shell does, because kennel starts processes without them. Without an OpenBao token it starts anyway, with dev sign-in only. Log in once with `nix run git+https://git.cmu.dev/ScottyLabs/kennel#login`.
@@ -439,6 +440,10 @@ Each area keeps the files below; change another area's files only together with 
 ## Changes
 
 Record changes to this contract here, newest first, with the reason.
+
+### 2026-11-30, optional shared relay in production
+
+- **`ALLOW_SHARED_RELAY`** (see Environment). Production normally requires its own callback as `OAUTH_RELAY_URL`, which governance sets with `oidc_client.prod_redirect_uri`. Until that is applied, `ALLOW_SHARED_RELAY=1` lets a production host sign in through the shared relay like previews and staging, and the service logs a warning at every start naming the redirect URI governance should register. `0` or unset keeps the direct callback required; any other value stops startup. `config::shared_relay_allowed` reads it and `config::relay_guard` applies it; tests cover both values and the refusal.
 
 ### 2026-11-30, in-portal feedback
 

@@ -44,7 +44,7 @@ Each sign-in also logs `Keycloak sign-in: the ID token's email_verified claim` w
 
 ## Keycloak sign-in is off in production
 
-Startup logs `Keycloak sign-in is off: on a production host Keycloak must redirect straight to this site's callback ...` and `/api/auth/config` says `oidc: false`. `OAUTH_RELAY_URL` names the shared Ricochet relay, and a production host uses a direct callback instead. The fix is in governance: give the prod client `https://scottylabs.org/api/auth/callback` as its only redirect URI and set the prod profile's `OAUTH_RELAY_URL` to the same URL, together (contract, "Ricochet relay").
+Startup logs `Keycloak sign-in is off: on a production host Keycloak must redirect straight to this site's callback ...` and `/api/auth/config` says `oidc: false`. `OAUTH_RELAY_URL` names the shared Ricochet relay, and a production host uses a direct callback instead. The fix is in governance: give the prod client `https://scottylabs.org/api/auth/callback` as its only redirect URI and set the prod profile's `OAUTH_RELAY_URL` to the same URL, together (contract, "Ricochet relay"). Governance's `oidc_client.prod_redirect_uri` does both. Until it is applied, setting `ALLOW_SHARED_RELAY=1` in the prod profile turns sign-in on through the shared relay; the service then logs a warning at every start, and the setting should be removed once the direct callback is in place.
 
 ## A session must end now
 

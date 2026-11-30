@@ -97,7 +97,9 @@ impl Config {
         let db_pool_size = pool_size(var("DATABASE_POOL_SIZE").as_deref())?;
 
         let static_dir = var("STATIC_DIR").map(PathBuf::from);
-        let oidc = oidc_settings(&var).and_then(|settings| relay_guard(&app_url, settings));
+        let allow_shared_relay = shared_relay_allowed(var("ALLOW_SHARED_RELAY").as_deref())?;
+        let oidc = oidc_settings(&var)
+            .and_then(|settings| relay_guard(&app_url, settings, allow_shared_relay));
         let s3 = s3_settings(&var)?;
 
         let dev_login = dev_login_mode(
@@ -193,8 +195,21 @@ pub fn may_use_shared_relay(app_url: &Url) -> bool {
     }
 }
 
-/// Keeps Keycloak sign-in off on a production host whose `OAUTH_RELAY_URL` is not its own callback, with one error line saying what governance must change.
-fn relay_guard(app_url: &Url, settings: OidcSettings) -> Option<OidcSettings> {
+/// `ALLOW_SHARED_RELAY=1` lets a production host sign in through the shared relay until governance gives its prod client a direct callback; `0` or unset keeps the direct callback required.
+pub fn shared_relay_allowed(setting: Option<&str>) -> anyhow::Result<bool> {
+    match setting.map(str::trim) {
+        Some("1") => Ok(true),
+        Some("0") | None => Ok(false),
+        Some(_) => bail!("ALLOW_SHARED_RELAY must be 1 or 0"),
+    }
+}
+
+/// Keeps Keycloak sign-in off on a production host whose `OAUTH_RELAY_URL` is not its own callback, with one error line saying what governance must change, unless `ALLOW_SHARED_RELAY=1`, which keeps it on and logs a warning at every start.
+fn relay_guard(
+    app_url: &Url,
+    settings: OidcSettings,
+    allow_shared_relay: bool,
+) -> Option<OidcSettings> {
     if may_use_shared_relay(app_url) {
         return Some(settings);
     }
@@ -202,6 +217,14 @@ fn relay_guard(app_url: &Url, settings: OidcSettings) -> Option<OidcSettings> {
     let direct =
         Url::parse(&settings.oauth_relay_url).is_ok_and(|relay| relay.as_str() == callback);
     if direct {
+        return Some(settings);
+    }
+    if allow_shared_relay {
+        tracing::warn!(
+            oauth_relay_url = %settings.oauth_relay_url,
+            client_id = %settings.client_id,
+            "Keycloak sign-in uses the shared relay on this production host because ALLOW_SHARED_RELAY=1. Remove the setting once governance gives this prod client the redirect URI {callback} and sets its prod OAUTH_RELAY_URL to the same URL"
+        );
         return Some(settings);
     }
     tracing::error!(
@@ -631,6 +654,13 @@ mod tests {
                 "{relay}"
             );
         }
+        // ALLOW_SHARED_RELAY=1 lets production use the relay too; 0 keeps it off.
+        let mut allowed = with_keycloak("https://scottylabs.org", RELAY);
+        allowed.push(("ALLOW_SHARED_RELAY", "1".into()));
+        assert!(keycloak_on(&allowed));
+        let mut not_allowed = with_keycloak("https://scottylabs.org", RELAY);
+        not_allowed.push(("ALLOW_SHARED_RELAY", "0".into()));
+        assert!(!keycloak_on(&not_allowed));
         // Previews, staging and local development may use the relay.
         for app_url in [
             "https://scottylabs-org-site-pr-3.scottylabs.net",
@@ -641,6 +671,22 @@ mod tests {
         ] {
             assert!(keycloak_on(&with_keycloak(app_url, RELAY)), "{app_url}");
         }
+    }
+
+    #[test]
+    fn the_shared_relay_setting_is_1_or_0() {
+        assert!(shared_relay_allowed(Some("1")).unwrap());
+        assert!(shared_relay_allowed(Some(" 1 ")).unwrap());
+        assert!(!shared_relay_allowed(Some("0")).unwrap());
+        assert!(!shared_relay_allowed(None).unwrap());
+        assert!(shared_relay_allowed(Some("yes")).is_err());
+        let mut pairs = with_keycloak(
+            "https://scottylabs.org",
+            "https://scottylabs.org/api/auth/callback",
+        );
+        pairs.push(("ALLOW_SHARED_RELAY", "true".into()));
+        let pairs: Vec<(&str, &str)> = pairs.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        assert!(Config::from_vars(vars(&pairs)).is_err());
     }
 
     #[test]
