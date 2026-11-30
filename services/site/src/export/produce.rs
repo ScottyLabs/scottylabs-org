@@ -3,6 +3,8 @@
 //! The data files come from one read-only transaction (`REPEATABLE READ`), so they agree with each other. The images are read first, from wherever each one is stored, and `data/media.json` says which of them made it into the archive.
 //!
 //! Nothing here reads sessions, sign-in attempts, tokens, dev sign-in keys or the configuration's secrets: each file names the columns it exports.
+//!
+//! Feedback screenshots are private to their sender and admins in the portal; the export is for admins, so it carries them under `media/feedback/` when images are included.
 
 use std::collections::{HashMap, HashSet};
 
@@ -166,6 +168,7 @@ pub async fn produce(state: AppState, mode: Mode, out: Sender<Piece>) -> Result<
     out.send(Piece::Begin(schema)).await?;
 
     let in_archive = media_files(&state, mode, &out).await?;
+    let screenshots_in_archive = screenshot_files(&state, mode, &out).await?;
 
     let mut conn = state.db.acquire().await?;
     let mut tx = conn.begin().await?;
@@ -185,6 +188,15 @@ pub async fn produce(state: AppState, mode: Mode, out: Sender<Piece>) -> Result<
     governance(&mut tx, &out).await?;
     public_sections(&mut tx, &state, &out).await?;
     media_list(&mut tx, &out, &in_archive).await?;
+    feedback(&mut tx, &out, &screenshots_in_archive).await?;
+    table::<FeedbackEntry>(
+        &mut tx,
+        &out,
+        files::FEEDBACK_ENTRIES,
+        FEEDBACK_ENTRIES,
+        PAGE,
+    )
+    .await?;
     if mode.includes_audit() {
         table::<AuditRow>(&mut tx, &out, files::AUDIT_LOG, AUDIT_LOG, PAGE).await?;
     }
@@ -311,15 +323,27 @@ impl StoredImage {
     }
 }
 
-/// Where an image's largest copy goes in the archive.
-pub fn media_path(id: Uuid, content_type: &str) -> String {
-    let extension = match content_type {
+fn extension(content_type: &str) -> &'static str {
+    match content_type {
         "image/jpeg" => "jpg",
         "image/png" => "png",
         "image/webp" => "webp",
         _ => "bin",
-    };
-    format!("media/{id}.{extension}")
+    }
+}
+
+/// Where an image's largest copy goes in the archive.
+pub fn media_path(id: Uuid, content_type: &str) -> String {
+    format!("media/{id}.{}", extension(content_type))
+}
+
+/// Where the screenshot sent with feedback item `id` goes in the archive.
+pub fn screenshot_path(id: Uuid, content_type: &str) -> String {
+    format!(
+        "{}{id}.{}",
+        files::FEEDBACK_SCREENSHOTS,
+        extension(content_type)
+    )
 }
 
 const STORED_IMAGES: &str = "SELECT m.id, m.content_type, m.storage, m.variants, m.bytes,
@@ -438,6 +462,191 @@ async fn media_list(
         }
     }
     file.finish(out).await
+}
+
+// ---------------------------------------------------------------------------
+// Feedback sent from the portal, its conversations and screenshots
+
+#[derive(FromRow)]
+struct StoredScreenshot {
+    item_id: Uuid,
+    content_type: String,
+    bytes: i64,
+}
+
+/// Sends every feedback screenshot, when `mode` includes images, and returns the ids of the items whose screenshot was sent. Each is read on its own, so memory holds one at a time; one deleted since it was listed is left out.
+async fn screenshot_files(
+    state: &AppState,
+    mode: Mode,
+    out: &Out,
+) -> Result<HashSet<Uuid>, BuildError> {
+    let mut sent = HashSet::new();
+    if !mode.includes_media() {
+        return Ok(sent);
+    }
+    let mut after = Uuid::nil();
+    loop {
+        let shots: Vec<StoredScreenshot> = sqlx::query_as(
+            "SELECT item_id, content_type, octet_length(data)::bigint AS bytes
+             FROM feedback_screenshots WHERE item_id > $1 ORDER BY item_id LIMIT $2",
+        )
+        .bind(after)
+        .bind(PAGE)
+        .fetch_all(&state.db)
+        .await?;
+        let Some(last) = shots.last() else { break };
+        after = last.item_id;
+        for shot in &shots {
+            let path = screenshot_path(shot.item_id, &shot.content_type);
+            if mode == Mode::Estimate {
+                out.send(Piece::Placeholder {
+                    path,
+                    bytes: u64::try_from(shot.bytes).unwrap_or(0),
+                })
+                .await?;
+                sent.insert(shot.item_id);
+                continue;
+            }
+            let data: Option<Vec<u8>> =
+                sqlx::query_scalar("SELECT data FROM feedback_screenshots WHERE item_id = $1")
+                    .bind(shot.item_id)
+                    .fetch_optional(&state.db)
+                    .await?;
+            let Some(data) = data else {
+                continue;
+            };
+            out.send(Piece::Start {
+                path,
+                kind: Kind::Media,
+            })
+            .await?;
+            let data = Bytes::from(data);
+            let mut start = 0;
+            while start < data.len() {
+                let end = (start + CHUNK).min(data.len());
+                out.send(Piece::Data(data.slice(start..end))).await?;
+                start = end;
+            }
+            out.send(Piece::End { records: 1 }).await?;
+            sent.insert(shot.item_id);
+        }
+        if (shots.len() as i64) < PAGE {
+            break;
+        }
+    }
+    Ok(sent)
+}
+
+#[derive(FromRow, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FeedbackItem {
+    id: Uuid,
+    kind: String,
+    status: String,
+    title: String,
+    #[serde(rename = "description")]
+    body: String,
+    context: Value,
+    author_id: Option<Uuid>,
+    created_at: DateTime<Utc>,
+    last_activity_at: DateTime<Utc>,
+    withdrawn_at: Option<DateTime<Utc>>,
+    #[sqlx(skip)]
+    screenshot: Option<ScreenshotFile>,
+    #[serde(skip)]
+    screenshot_type: Option<String>,
+    #[serde(skip)]
+    screenshot_width: Option<i32>,
+    #[serde(skip)]
+    screenshot_height: Option<i32>,
+    #[serde(skip)]
+    screenshot_bytes: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ScreenshotFile {
+    content_type: String,
+    width: i32,
+    height: i32,
+    bytes: i64,
+    file: String,
+    in_archive: bool,
+}
+
+async fn feedback(
+    conn: &mut PgConnection,
+    out: &Out,
+    in_archive: &HashSet<Uuid>,
+) -> Result<(), BuildError> {
+    let mut file = JsonArray::start(out, files::FEEDBACK, Kind::Data).await?;
+    let mut after = Uuid::nil();
+    loop {
+        let mut rows: Vec<FeedbackItem> = sqlx::query_as(
+            "SELECT f.id, f.kind, f.status, f.title, f.body, f.context, f.author_id,
+                    f.created_at, f.last_activity_at, f.withdrawn_at,
+                    s.content_type AS screenshot_type, s.width AS screenshot_width,
+                    s.height AS screenshot_height,
+                    octet_length(s.data)::bigint AS screenshot_bytes
+             FROM feedback_items f LEFT JOIN feedback_screenshots s ON s.item_id = f.id
+             WHERE f.id > $1 ORDER BY f.id LIMIT $2",
+        )
+        .bind(after)
+        .bind(PAGE)
+        .fetch_all(&mut *conn)
+        .await?;
+        let Some(last) = rows.last() else { break };
+        after = last.id;
+        for row in &mut rows {
+            row.screenshot = match (
+                row.screenshot_type.take(),
+                row.screenshot_width,
+                row.screenshot_height,
+                row.screenshot_bytes,
+            ) {
+                (Some(content_type), Some(width), Some(height), Some(bytes)) => {
+                    Some(ScreenshotFile {
+                        file: screenshot_path(row.id, &content_type),
+                        in_archive: in_archive.contains(&row.id),
+                        content_type,
+                        width,
+                        height,
+                        bytes,
+                    })
+                }
+                _ => None,
+            };
+            file.push(row)?;
+        }
+        file.flush(out).await?;
+        if (rows.len() as i64) < PAGE {
+            break;
+        }
+    }
+    file.finish(out).await
+}
+
+const FEEDBACK_ENTRIES: &str =
+    "SELECT id, item_id, kind, author_id, body, status_from, status_to, created_at
+     FROM feedback_entries WHERE id > $1 ORDER BY id LIMIT $2";
+
+#[derive(FromRow, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FeedbackEntry {
+    id: Uuid,
+    item_id: Uuid,
+    kind: String,
+    author_id: Option<Uuid>,
+    body: Option<String>,
+    status_from: Option<String>,
+    status_to: Option<String>,
+    created_at: DateTime<Utc>,
+}
+
+impl Keyed for FeedbackEntry {
+    fn key(&self) -> Uuid {
+        self.id
+    }
 }
 
 // ---------------------------------------------------------------------------

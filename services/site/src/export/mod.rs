@@ -51,7 +51,11 @@ pub mod files {
     pub const GOVERNANCE: &str = "data/governance.json";
     pub const PUBLIC_SECTIONS: &str = "data/public-sections.json";
     pub const MEDIA: &str = "data/media.json";
+    pub const FEEDBACK: &str = "data/feedback.json";
+    pub const FEEDBACK_ENTRIES: &str = "data/feedback-entries.json";
     pub const AUDIT_LOG: &str = "data/audit-log.json";
+    /// Where screenshots sent with feedback go, when images are included: `media/feedback/<item id>.<jpg|png>`.
+    pub const FEEDBACK_SCREENSHOTS: &str = "media/feedback/";
 }
 
 /// Passwords shorter than this are refused. Length is the only rule.
@@ -966,7 +970,7 @@ pub struct Estimate {
     pub data_bytes: u64,
     /// `data/audit-log.json` before compression.
     pub audit_bytes: u64,
-    /// The largest stored copy of every uploaded image together.
+    /// The largest stored copy of every uploaded image, and every feedback screenshot, together.
     pub media_bytes: u64,
     /// The size of the download for each combination of options.
     pub sizes: Vec<SizeEstimate>,

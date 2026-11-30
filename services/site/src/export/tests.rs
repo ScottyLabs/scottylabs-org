@@ -125,6 +125,8 @@ fn data_files(audit: bool) -> BTreeSet<String> {
         files::GOVERNANCE,
         files::PUBLIC_SECTIONS,
         files::MEDIA,
+        files::FEEDBACK,
+        files::FEEDBACK_ENTRIES,
     ];
     if audit {
         list.push(files::AUDIT_LOG);
@@ -283,6 +285,29 @@ async fn an_export_opens_with_its_password_once_and_is_then_gone(db: PgPool) {
     assert_eq!(manifest["exportedBy"]["andrewId"], "tkanz");
     assert_eq!(manifest["options"]["includeMedia"], false);
     assert_eq!(manifest["schemaVersion"]["version"], 1101);
+    // The demo feedback, with its conversation, and no screenshot files without images.
+    let feedback = json_file(&files, files::FEEDBACK);
+    let feedback = feedback.as_array().unwrap();
+    assert_eq!(feedback.len() as u64, counts["feedback"].as_u64().unwrap());
+    assert_eq!(feedback.len(), 2);
+    let planned = feedback
+        .iter()
+        .find(|item| item["status"] == "planned")
+        .unwrap();
+    assert_eq!(planned["kind"], "bug");
+    assert!(planned["description"].as_str().unwrap().contains('\n'));
+    assert_eq!(planned["context"]["page"], "/portal/ticker/new/");
+    assert_eq!(planned["screenshot"], Value::Null);
+    let entries = json_file(&files, files::FEEDBACK_ENTRIES);
+    assert_eq!(entries.as_array().unwrap().len(), 2);
+    assert!(
+        entries
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|entry| entry["itemId"] == planned["id"])
+    );
+    assert_eq!(manifest["counts"]["feedbackEntries"], 2);
     for listed in manifest["files"].as_array().unwrap() {
         let path = listed["path"].as_str().unwrap();
         let (_, content) = files.iter().find(|(name, _)| name == path).unwrap();
@@ -932,4 +957,70 @@ async fn images_come_from_whichever_storage_holds_them(db: PgPool) {
     );
     // Seed images come with the site, not uploads, so the archive has none.
     assert!(names(&files).iter().all(|name| !name.contains("seed")));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn feedback_screenshots_come_with_the_images(db: PgPool) {
+    let (app, state) = seeded(&db).await;
+    let _cleanup = RemoveOnDrop(state.exports.dir().to_owned());
+    let thomas = testing::persona(&db, "tkanz").await;
+    let item: Uuid = sqlx::query_scalar("SELECT id FROM feedback_items WHERE status = 'planned'")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO feedback_screenshots (item_id, content_type, width, height, data)
+         VALUES ($1, 'image/png', 3, 2, '\\x89504e470d0a1a0a')",
+    )
+    .bind(item)
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let estimate = Req::get("/api/export/estimate")
+        .user(&thomas)
+        .send(&app)
+        .await;
+    assert_eq!(estimate.json["counts"]["feedbackScreenshotFiles"], 1);
+    assert_eq!(estimate.json["counts"]["mediaFiles"], 0);
+
+    let path = format!("media/feedback/{item}.png");
+    let (_, download) = export_and_download(&app, &thomas, json!({ "includeMedia": true })).await;
+    let files = unzip(&download.body, PASSWORD);
+    let (_, shot) = files.iter().find(|(name, _)| *name == path).unwrap();
+    assert_eq!(shot.as_slice(), b"\x89PNG\r\n\x1a\n");
+    let feedback = json_file(&files, files::FEEDBACK);
+    let with = feedback
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["id"] == item.to_string())
+        .unwrap();
+    assert_eq!(with["screenshot"]["file"], path);
+    assert_eq!(with["screenshot"]["inArchive"], true);
+    assert_eq!(with["screenshot"]["bytes"], 8);
+    let readme = String::from_utf8(
+        files
+            .iter()
+            .find(|(name, _)| name == files::README)
+            .unwrap()
+            .1
+            .clone(),
+    )
+    .unwrap();
+    assert!(readme.contains("media/feedback/ holds the screenshots"));
+    assert!(readme.contains("data/feedback.json"));
+
+    // Without images the screenshot is described but not included.
+    let (_, download) = export_and_download(&app, &thomas, json!({})).await;
+    let files = unzip(&download.body, PASSWORD);
+    assert!(!names(&files).contains(&path));
+    let feedback = json_file(&files, files::FEEDBACK);
+    let with = feedback
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["id"] == item.to_string())
+        .unwrap();
+    assert_eq!(with["screenshot"]["inArchive"], false);
 }

@@ -28,7 +28,7 @@ pub enum Kind {
     Data,
     /// `data/audit-log.json`.
     Audit,
-    /// An uploaded image under `media/`, stored without compression: images do not shrink.
+    /// An uploaded image under `media/`, or a feedback screenshot under `media/feedback/`, stored without compression: images do not shrink.
     Media,
     /// `README.txt` and `manifest.json`.
     About,
@@ -101,6 +101,12 @@ pub struct Counts {
     pub media: u64,
     /// Uploaded images whose files are in the archive.
     pub media_files: u64,
+    /// Feedback items in `data/feedback.json`.
+    pub feedback: u64,
+    /// Replies and changes of status in `data/feedback-entries.json`.
+    pub feedback_entries: u64,
+    /// Feedback screenshots whose files are in the archive.
+    pub feedback_screenshot_files: u64,
     pub audit_entries: u64,
 }
 
@@ -125,7 +131,18 @@ impl Counts {
             media: records(files::MEDIA),
             media_files: entries
                 .iter()
-                .filter(|entry| entry.kind == Kind::Media)
+                .filter(|entry| {
+                    entry.kind == Kind::Media
+                        && !entry.path.starts_with(files::FEEDBACK_SCREENSHOTS)
+                })
+                .count() as u64,
+            feedback: records(files::FEEDBACK),
+            feedback_entries: records(files::FEEDBACK_ENTRIES),
+            feedback_screenshot_files: entries
+                .iter()
+                .filter(|entry| {
+                    entry.kind == Kind::Media && entry.path.starts_with(files::FEEDBACK_SCREENSHOTS)
+                })
                 .count() as u64,
             audit_entries: records(files::AUDIT_LOG),
         }
@@ -565,6 +582,21 @@ data/media.json
   unreferencedSince (since when nothing uses it, or null), file (where its
   largest copy is in this archive) and inArchive (whether it is).
 
+data/feedback.json
+  Every bug report, feature request and comment sent from the portal: id,
+  kind (bug, feature or comment), status (new, planned, in_progress, done,
+  wont_do or withdrawn), title, description (plain text), context (what the
+  sender chose to attach, each null when left out: page, a path on the site;
+  browser; os; screen and window, each with width and height; build),
+  authorId (null once the sender was deleted), createdAt, lastActivityAt,
+  withdrawnAt, and screenshot (null, or contentType, width, height, bytes,
+  file, where it is in this archive, and inArchive, whether it is).
+
+data/feedback-entries.json
+  The conversation under each item, oldest first: id, itemId, kind (reply or
+  status), authorId, body (a reply, as plain text), statusFrom and statusTo (a
+  change of status) and createdAt.
+
 data/audit-log.json (only when the audit log is included)
   Every audit entry, oldest first: id, at, actorId (null for the service
   itself), action, subjectType, subjectId, committee, summary (the sentence
@@ -588,7 +620,8 @@ fn readme(meta: &Meta, schema: &Schema, entries: &[Entry]) -> String {
     let _ = writeln!(
         out,
         "A copy of the content managed in the ScottyLabs portal: projects, committee\n\
-         pages, ticker announcements, approvals, people and their roles."
+         pages, ticker announcements, approvals, people and their roles, and the\n\
+         feedback sent from the portal."
     );
     let _ = writeln!(out);
     let _ = writeln!(
@@ -647,6 +680,9 @@ fn readme(meta: &Meta, schema: &Schema, entries: &[Entry]) -> String {
         ("Public sections", counts.public_sections),
         ("Uploaded images", counts.media),
         ("Image files", counts.media_files),
+        ("Feedback", counts.feedback),
+        ("Feedback entries", counts.feedback_entries),
+        ("Screenshot files", counts.feedback_screenshot_files),
     ];
     for (label, count) in lines {
         let _ = writeln!(out, "  {label:<20}{:>10}", grouped(count));
@@ -682,13 +718,15 @@ fn readme(meta: &Meta, schema: &Schema, entries: &[Entry]) -> String {
             out,
             "media/ holds the largest stored copy of each uploaded image (at most 1920\n\
              pixels wide), named after its id in data/media.json. Uploads are re-encoded\n\
-             when they are added, so the file a person uploaded is not kept."
+             when they are added, so the file a person uploaded is not kept.\n\
+             media/feedback/ holds the screenshots sent with bug reports, named after\n\
+             the item's id in data/feedback.json, re-encoded the same way."
         );
     } else {
         let _ = writeln!(
             out,
-            "Uploaded images are described in data/media.json; their files are not\n\
-             included in this export."
+            "Uploaded images are described in data/media.json and feedback screenshots in\n\
+             data/feedback.json; their files are not included in this export."
         );
     }
     let _ = writeln!(out);
