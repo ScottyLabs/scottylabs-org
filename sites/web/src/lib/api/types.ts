@@ -792,6 +792,12 @@ export interface ExportCounts {
   media: number;
   /** Uploaded images whose files would be in the archive. */
   mediaFiles: number;
+  /** Feedback sent from the portal, in data/feedback.json. */
+  feedback: number;
+  /** Replies and changes of status, in data/feedback-entries.json. */
+  feedbackEntries: number;
+  /** Feedback screenshots whose files would be in the archive, under media/feedback/. */
+  feedbackScreenshotFiles: number;
   auditEntries: number;
 }
 
@@ -807,7 +813,7 @@ export interface ExportEstimateResponse {
   dataBytes: number;
   /** The audit log as JSON before compression. */
   auditBytes: number;
-  /** The largest stored copy of every uploaded image together. */
+  /** The largest stored copy of every uploaded image, and every feedback screenshot, together. */
   mediaBytes: number;
   /** One per combination of options. */
   sizes: ExportSizeEstimate[];

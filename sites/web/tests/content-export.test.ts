@@ -32,6 +32,9 @@ const estimate: ExportEstimateResponse = {
     publicSections: 3,
     media: 2,
     mediaFiles: 2,
+    feedback: 3,
+    feedbackEntries: 4,
+    feedbackScreenshotFiles: 1,
     auditEntries: 1204,
   },
   dataBytes: 72_669,
@@ -126,10 +129,13 @@ Deno.test("sizes read as people say them", () => {
 Deno.test("the estimate follows the options", () => {
   assert.equal(estimatedSize(estimate, { includeMedia: false, includeAudit: false }), 16_474);
   assert.equal(estimatedSize(estimate, { includeMedia: true, includeAudit: true }), 949_180);
-  assert.equal(mediaDescription(estimate), "2 images, 909 KB");
+  assert.equal(mediaDescription(estimate), "2 images and 1 feedback screenshot, 909 KB");
   assert.equal(auditDescription(estimate), "1,204 entries, 640 KB before compression");
   assert.equal(
-    mediaDescription({ ...estimate, counts: { ...estimate.counts, media: 0 } }),
+    mediaDescription({
+      ...estimate,
+      counts: { ...estimate.counts, media: 0, feedbackScreenshotFiles: 0 },
+    }),
     "No images have been uploaded yet.",
   );
 });
@@ -142,11 +148,14 @@ Deno.test("the confirmation lists what the export holds", () => {
     "5 people and their 4 roles",
     "Governance opt-outs and heads, and the public site switches",
     "Details of 2 uploaded images",
+    "3 pieces of feedback sent from the portal, with 4 replies and status changes",
   ]);
   const both = confirmLines(estimate, { includeMedia: true, includeAudit: true });
-  assert.equal(both.at(-2), "The files of 2 uploaded images (909 KB)");
+  assert.equal(both.at(-2), "The files of 2 uploaded images and 1 feedback screenshot (909 KB)");
   assert.equal(both.at(-1), "The audit log (1,204 entries)");
-  assert.equal(confirmLines(estimate, { includeMedia: false, includeAudit: false }).length, 6);
+  assert.equal(confirmLines(estimate, { includeMedia: false, includeAudit: false }).length, 7);
+  const none = { ...estimate.counts, feedback: 0 };
+  assert.equal(includedLines(none).at(-1), "No feedback sent from the portal yet");
 });
 
 Deno.test("progress never claims to be done before the export is ready", () => {

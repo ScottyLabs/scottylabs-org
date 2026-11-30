@@ -113,14 +113,29 @@ export function includedLines(counts: ExportCounts): string[] {
     counts.media === 0
       ? "No uploaded images yet"
       : `Details of ${count(counts.media, "uploaded image", "uploaded images")}`,
+    counts.feedback === 0
+      ? "No feedback sent from the portal yet"
+      : `${count(counts.feedback, "piece of feedback", "pieces of feedback")} sent from the portal, with ${count(counts.feedbackEntries, "reply or status change", "replies and status changes")}`,
   ];
 }
 
-/** "24 images, 18 MB" for the images option. */
+/** "24 images and 2 feedback screenshots", what the images option adds, or "" when nothing. */
+function imagesText(counts: ExportCounts): string {
+  const parts: string[] = [];
+  if (counts.media > 0) parts.push(count(counts.media, "image", "images"));
+  if (counts.feedbackScreenshotFiles > 0) {
+    parts.push(
+      count(counts.feedbackScreenshotFiles, "feedback screenshot", "feedback screenshots"),
+    );
+  }
+  return parts.join(" and ");
+}
+
+/** "24 images, 18 MB" for the images option, with feedback screenshots when there are any. */
 export function mediaDescription(estimate: ExportEstimateResponse): string {
-  const images = estimate.counts.media;
-  if (images === 0) return "No images have been uploaded yet.";
-  return `${count(images, "image", "images")}, ${formatSize(estimate.mediaBytes)}`;
+  const images = imagesText(estimate.counts);
+  if (images === "") return "No images have been uploaded yet.";
+  return `${images}, ${formatSize(estimate.mediaBytes)}`;
 }
 
 /** "1,204 entries, 640 KB" for the audit log option. */
@@ -132,8 +147,17 @@ export function auditDescription(estimate: ExportEstimateResponse): string {
 export function confirmLines(estimate: ExportEstimateResponse, options: ExportOptions): string[] {
   const lines = includedLines(estimate.counts);
   if (options.includeMedia && estimate.counts.media > 0) {
+    const screenshots = estimate.counts.feedbackScreenshotFiles;
+    const also =
+      screenshots > 0
+        ? ` and ${count(screenshots, "feedback screenshot", "feedback screenshots")}`
+        : "";
     lines.push(
-      `The files of ${count(estimate.counts.media, "uploaded image", "uploaded images")} (${formatSize(estimate.mediaBytes)})`,
+      `The files of ${count(estimate.counts.media, "uploaded image", "uploaded images")}${also} (${formatSize(estimate.mediaBytes)})`,
+    );
+  } else if (options.includeMedia && estimate.counts.feedbackScreenshotFiles > 0) {
+    lines.push(
+      `${count(estimate.counts.feedbackScreenshotFiles, "feedback screenshot", "feedback screenshots")} (${formatSize(estimate.mediaBytes)})`,
     );
   }
   if (options.includeAudit) {
