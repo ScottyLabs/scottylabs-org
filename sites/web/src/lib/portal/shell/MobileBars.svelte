@@ -1,7 +1,10 @@
 <script lang="ts">
   // Phones: a short top bar with the brand and account, and the sections in a bottom tab bar.
+  import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
   import { page } from "$app/state";
+  import { getFeedbackDialog } from "../feedback/dialog.svelte.ts";
   import { PORTAL_HOME } from "../paths.ts";
+  import Button from "../ui/Button.svelte";
   import DogMark from "../ui/DogMark.svelte";
   import AccountMenu from "./AccountMenu.svelte";
   import { isSectionActive, type PortalSection } from "./sections.ts";
@@ -10,6 +13,8 @@
     sections,
     locked = false,
   }: { sections: readonly PortalSection[]; locked?: boolean } = $props();
+
+  const feedback = getFeedbackDialog();
 </script>
 
 <header class="mobile-top">
@@ -18,7 +23,18 @@
     <span>Portal</span>
     <span class="p-sr-only">, ScottyLabs</span>
   </a>
-  <AccountMenu compact />
+  <div class="mobile-top__actions">
+    <Button
+      variant="subtle"
+      size="sm"
+      icon={MessageSquarePlus}
+      aria-haspopup="dialog"
+      onclick={() => feedback.show()}
+    >
+      Feedback
+    </Button>
+    <AccountMenu compact />
+  </div>
 </header>
 
 {#if !locked}
@@ -72,6 +88,11 @@
       outline: 2px solid var(--p-focus);
       outline-offset: 4px;
     }
+  }
+  .mobile-top__actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
   }
   .tabbar {
     position: fixed;

@@ -160,6 +160,15 @@ Deno.test("the portal shell sends people where their session allows", () => {
   assert.equal(portalRedirect(at("/portal/no-access"), ready(true)), "/portal/");
   assert.equal(portalRedirect(at("/portal/?x=1"), ready(false)), "/portal/no-access/");
   assert.equal(portalRedirect(at("/portal/no-access/"), ready(false)), null);
+  // Feedback is for everyone signed in, so people without a role can follow what they sent.
+  assert.equal(portalRedirect(at("/portal/feedback/"), ready(false)), null);
+  assert.equal(portalRedirect(at("/portal/feedback"), ready(false)), null);
+  assert.equal(portalRedirect(at("/portal/feedback/0190e0a4/"), ready(false)), null);
+  assert.equal(portalRedirect(at("/portal/feedbackx/"), ready(false)), "/portal/no-access/");
+  assert.equal(
+    portalRedirect(at("/portal/feedback/"), signedOut("not_signed_in")),
+    "/portal/sign-in/?returnTo=%2Fportal%2Ffeedback%2F",
+  );
   assert.equal(
     portalRedirect(at("/portal/projects/?tab=mine"), signedOut("not_signed_in")),
     "/portal/sign-in/?returnTo=%2Fportal%2Fprojects%2F%3Ftab%3Dmine",

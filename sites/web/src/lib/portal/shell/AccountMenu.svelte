@@ -5,9 +5,11 @@
   import Globe from "@lucide/svelte/icons/globe";
   import Lock from "@lucide/svelte/icons/lock";
   import LogOut from "@lucide/svelte/icons/log-out";
+  import MessageSquareText from "@lucide/svelte/icons/message-square-text";
   import { isApiError } from "../../api/client.ts";
   import { PUBLIC_SITE_SETTINGS } from "../../site/sections.ts";
   import { CONTENT_EXPORT_PATH } from "../content-export.ts";
+  import { FEEDBACK_PATH } from "../feedback.ts";
   import { canSeePeople, describeAuthMode, describeRoles } from "../roles.ts";
   import { getPortalSession } from "../session.svelte.ts";
   import { getToasts } from "../toasts.svelte.ts";
@@ -52,6 +54,14 @@
         { label: "Public site", icon: Globe, href: PUBLIC_SITE_SETTINGS },
         // An encrypted copy of the site's content (services/site/src/export).
         { label: "Content export", icon: FileLock, href: CONTENT_EXPORT_PATH },
+      );
+    }
+    // What the person sent from the Feedback button; admins land on everyone's.
+    if (me !== null) {
+      list.push(
+        me.permissions.isAdmin
+          ? { label: "Feedback inbox", icon: MessageSquareText, href: `${FEEDBACK_PATH}?view=all` }
+          : { label: "My feedback", icon: MessageSquareText, href: FEEDBACK_PATH },
       );
     }
     if (compact) {

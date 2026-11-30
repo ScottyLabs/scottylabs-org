@@ -652,7 +652,9 @@ export interface AttentionItem {
     | "stale_page"
     | "sent_back"
     /** Admins only: sections of the public site that are not live yet. */
-    | "hidden_sections";
+    | "hidden_sections"
+    /** Admins only: feedback sent from the portal that is still new. */
+    | "new_feedback";
   severity: "info" | "warning" | "neutral";
   title: string;
   detail: string;
@@ -811,4 +813,131 @@ export interface ExportEstimateResponse {
   sizes: ExportSizeEstimate[];
   /** This admin's export that is building or waiting to be downloaded. */
   current: ExportStatus | null;
+}
+
+// ---------------------------------------------------------------------------
+// Feedback sent from the portal (bug reports, feature requests and comments)
+
+export type FeedbackKind = "bug" | "feature" | "comment";
+
+/** Admins set the first five; only the sender withdraws, while it is new. */
+export type FeedbackStatus = "new" | "planned" | "in_progress" | "done" | "wont_do" | "withdrawn";
+
+/** A screen or window size, in CSS pixels. */
+export interface FeedbackSize {
+  width: number;
+  height: number;
+}
+
+/** What the sender chose to attach. Each is null when they left it out. */
+export interface FeedbackContext {
+  /** The portal page they were on: a path, never a query string. */
+  page: string | null;
+  /** Such as "Chrome 142". */
+  browser: string | null;
+  /** Such as "macOS" or "iOS 18.1". */
+  os: string | null;
+  screen: FeedbackSize | null;
+  window: FeedbackSize | null;
+  /** The site build the page came from. */
+  build: string | null;
+}
+
+/**
+ * The `item` part of POST /api/feedback, a multipart form whose optional `screenshot` part (bug
+ * reports only) is a PNG, JPEG or WebP image of at most 5 MB.
+ */
+export interface FeedbackInput {
+  kind: FeedbackKind;
+  /** One line, 1 to 120 characters. */
+  title: string;
+  /** Plain text, 1 to 4,000 characters; line breaks are kept. */
+  description: string;
+  context: FeedbackContext;
+}
+
+/** One row of GET /api/feedback. */
+export interface FeedbackSummary {
+  id: string;
+  kind: FeedbackKind;
+  status: FeedbackStatus;
+  title: string;
+  /** Null once the sender was deleted. */
+  author: PersonRef | null;
+  /** Whether the viewer sent it. */
+  mine: boolean;
+  createdAt: string;
+  /** The last reply or change of status. */
+  lastActivityAt: string;
+  replies: number;
+  hasScreenshot: boolean;
+}
+
+/** GET /api/feedback?view=mine|all&kind=&status=&before= */
+export interface FeedbackListResponse {
+  items: FeedbackSummary[];
+  view: "mine" | "all";
+  /** Whether the viewer sees everyone's feedback and changes its status (admins). */
+  canTriage: boolean;
+  /** For admins, how many items, everyone's, are still new; null for everyone else. */
+  newCount: number | null;
+  /** The `before` for the next page, or null on the last one. */
+  nextBefore: string | null;
+}
+
+/** A reply, or a change of status, in an item's conversation. */
+export interface FeedbackEntry {
+  id: string;
+  kind: "reply" | "status";
+  author: PersonRef | null;
+  /** Whether the viewer wrote it. */
+  mine: boolean;
+  /** Whether the item's sender wrote it; anyone else is the portal team. */
+  bySender: boolean;
+  /** A reply, as plain text. */
+  body: string | null;
+  from: FeedbackStatus | null;
+  to: FeedbackStatus | null;
+  createdAt: string;
+}
+
+/** An item with what was attached and its conversation, oldest first. */
+export interface FeedbackItem {
+  id: string;
+  kind: FeedbackKind;
+  status: FeedbackStatus;
+  title: string;
+  /** Plain text with line breaks. */
+  description: string;
+  author: PersonRef | null;
+  mine: boolean;
+  createdAt: string;
+  lastActivityAt: string;
+  withdrawnAt: string | null;
+  context: FeedbackContext;
+  /** Served only to the sender and admins, never cached. */
+  screenshot: { url: string; width: number; height: number } | null;
+  entries: FeedbackEntry[];
+  canReply: boolean;
+  canWithdraw: boolean;
+  canChangeStatus: boolean;
+}
+
+/**
+ * GET /api/feedback/:id, and the answer of POST /api/feedback (201), POST /api/feedback/:id/replies
+ * (201), PUT /api/feedback/:id/status and POST /api/feedback/:id/withdraw.
+ */
+export interface FeedbackItemResponse {
+  item: FeedbackItem;
+}
+
+/** POST /api/feedback/:id/replies */
+export interface FeedbackReplyInput {
+  /** Plain text, 1 to 4,000 characters. */
+  body: string;
+}
+
+/** PUT /api/feedback/:id/status (admins). */
+export interface FeedbackStatusInput {
+  status: Exclude<FeedbackStatus, "withdrawn">;
 }

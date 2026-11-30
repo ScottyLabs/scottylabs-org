@@ -9,8 +9,10 @@
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import GripVertical from "@lucide/svelte/icons/grip-vertical";
   import Lock from "@lucide/svelte/icons/lock";
+  import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
   import Plus from "@lucide/svelte/icons/plus";
   import type { Block } from "../../api/types.ts";
+  import { getFeedbackDialog } from "../../portal/feedback/dialog.svelte.ts";
   import { Button, IconButton, Sheet } from "../../portal/ui/index.ts";
   import { type AddableType, BLOCK_DESCRIPTIONS, BLOCK_LABELS, LIBRARY, MAX_BLOCKS, blockName } from "../blocks.ts";
   import BlockSettings from "./BlockSettings.svelte";
@@ -36,6 +38,8 @@
   } = $props();
 
   const uid = $props.id();
+  // The editor covers the portal's bars, so its own bar opens Feedback.
+  const feedback = getFeedbackDialog();
   let adding = $state(false);
   let dragKey: string | null = null;
 
@@ -59,7 +63,16 @@
       <ChevronLeft size={20} strokeWidth={2} aria-hidden="true" />
       <span><span class="p-sr-only">Back to committee pages. Editing the </span>{editor.committee.name} page</span>
     </a>
-    <button type="button" class="mobile__preview" onclick={onpreview}>Preview</button>
+    <span class="mobile__actions">
+      <IconButton
+        label="Send feedback about the portal"
+        icon={MessageSquarePlus}
+        size="sm"
+        aria-haspopup="dialog"
+        onclick={() => feedback.show()}
+      />
+      <button type="button" class="mobile__preview" onclick={onpreview}>Preview</button>
+    </span>
   </header>
 
   <div class="mobile__main">
@@ -209,6 +222,11 @@
       outline: 2px solid var(--p-focus);
       outline-offset: 2px;
     }
+  }
+  .mobile__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
   }
   .mobile__preview {
     padding: 8px;

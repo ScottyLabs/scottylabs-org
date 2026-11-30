@@ -3,6 +3,8 @@
 export const PORTAL_HOME = "/portal/";
 export const SIGN_IN_PATH = "/portal/sign-in/";
 export const NO_ACCESS_PATH = "/portal/no-access/";
+/** My feedback and each item's page (feedback.ts), open to everyone signed in. */
+export const FEEDBACK_ROOT = "/portal/feedback/";
 
 /** Pages that render without the portal shell or the access check. */
 const BARE_PATHS = [SIGN_IN_PATH];

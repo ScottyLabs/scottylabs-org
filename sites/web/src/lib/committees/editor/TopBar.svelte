@@ -6,11 +6,13 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import LayoutGrid from "@lucide/svelte/icons/layout-grid";
+  import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
   import Monitor from "@lucide/svelte/icons/monitor";
   import Redo2 from "@lucide/svelte/icons/redo-2";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import Smartphone from "@lucide/svelte/icons/smartphone";
   import Undo2 from "@lucide/svelte/icons/undo-2";
+  import { getFeedbackDialog } from "../../portal/feedback/dialog.svelte.ts";
   import { Badge, Button, DogMark, IconButton, Menu, type MenuItem } from "../../portal/ui/index.ts";
   import { committeePath } from "../links.ts";
   import { editorBadge, savedLabel } from "../status.ts";
@@ -31,6 +33,9 @@
     onpublish: () => void;
     ondiscard: () => void;
   } = $props();
+
+  // The editor covers the portal's bars, so Feedback is in its menu.
+  const feedback = getFeedbackDialog();
 
   // "Saved 2 min ago" moves on by itself.
   let now = $state(new Date());
@@ -70,6 +75,7 @@
       disabled: !editor.writable || editor.status !== "unpublished_changes",
       onSelect: ondiscard,
     },
+    { label: "Send feedback about the portal", icon: MessageSquarePlus, onSelect: () => feedback.show() },
   ]);
 </script>
 

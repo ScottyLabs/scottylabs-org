@@ -11,6 +11,7 @@
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Eye from "@lucide/svelte/icons/eye";
+  import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import Send from "@lucide/svelte/icons/send";
   import { type ApiError, get, isApiError, post, put } from "#lib/api/client.ts";
@@ -25,6 +26,7 @@
     restorePlan,
   } from "#lib/portal/kept-changes.ts";
   import PortalError from "#lib/portal/PortalError.svelte";
+  import { getFeedbackDialog } from "#lib/portal/feedback/dialog.svelte.ts";
   import { getPortalSession } from "#lib/portal/session.svelte.ts";
   import { getToasts } from "#lib/portal/toasts.svelte.ts";
   import {
@@ -51,6 +53,7 @@
 
   const session = getPortalSession();
   const toasts = getToasts();
+  const feedback = getFeedbackDialog();
   // The page shows only while signed in; this is who made any changes kept when the session ends.
   const userId = session.current.user.id;
 
@@ -114,6 +117,8 @@
       items.push({ label: "View public page", icon: ArrowUpRight, href: projectPath(server.slug), external: true });
     }
     if (canDiscard) items.push({ label: "Discard changes", icon: RotateCcw, onSelect: () => (discardOpen = true) });
+    // On phones the editor takes the whole screen without the portal's bars, so Feedback is here too.
+    items.push({ label: "Send feedback about the portal", icon: MessageSquarePlus, onSelect: () => feedback.show() });
     if (server.canArchive && server.state !== "archived") {
       items.push({ label: "Archive project", icon: Archive, danger: true, onSelect: () => (archiveOpen = true) });
     }

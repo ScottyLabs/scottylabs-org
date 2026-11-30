@@ -9,6 +9,8 @@
   import { isBarePortalPath } from "#lib/portal/paths.ts";
   import { PortalSession, setPortalSession } from "#lib/portal/session.svelte.ts";
   import { ToastStore, setToasts } from "#lib/portal/toasts.svelte.ts";
+  import FeedbackDialog from "#lib/portal/feedback/FeedbackDialog.svelte";
+  import { FeedbackDialog as FeedbackDialogState, setFeedbackDialog } from "#lib/portal/feedback/dialog.svelte.ts";
   import CheckingScreen from "#lib/portal/shell/CheckingScreen.svelte";
   import MobileBars from "#lib/portal/shell/MobileBars.svelte";
   import SessionError from "#lib/portal/shell/SessionError.svelte";
@@ -21,6 +23,8 @@
 
   const session = setPortalSession(new PortalSession());
   const toasts = setToasts(new ToastStore());
+  // The Feedback button in the bars opens it on every screen; the dialog keeps its draft while the portal is open.
+  setFeedbackDialog(new FeedbackDialogState());
 
   const bare = $derived(isBarePortalPath(page.url.pathname));
   const hasRole = $derived(session.canUsePortal);
@@ -88,6 +92,7 @@
     <main id="portal-main" class={["portal__main", !hasRole && "portal__main--locked"]} tabindex="-1">
       {@render children()}
     </main>
+    <FeedbackDialog />
     <ToastRegion store={toasts} />
   </div>
 {:else}

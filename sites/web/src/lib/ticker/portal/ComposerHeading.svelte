@@ -4,8 +4,12 @@
   // app bar with back, the title and Cancel, as in the mobile design.
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
+  import { getFeedbackDialog } from "../../portal/feedback/dialog.svelte.ts";
 
   const LIST = "/portal/ticker/";
+  // On phones this bar replaces the portal's, so it opens Feedback too.
+  const feedback = getFeedbackDialog();
 
   let { title, crumb }: { title: string; crumb: string } = $props();
 </script>
@@ -16,6 +20,16 @@
     <span class="p-sr-only">Back to announcements</span>
   </a>
   <h1 class="bar__title" tabindex="-1">{title}</h1>
+  <button
+    type="button"
+    class="bar__feedback"
+    aria-label="Send feedback about the portal"
+    title="Send feedback about the portal"
+    aria-haspopup="dialog"
+    onclick={() => feedback.show()}
+  >
+    <MessageSquarePlus size={18} strokeWidth={1.75} aria-hidden="true" />
+  </button>
   <a class="bar__cancel" href={LIST}>Cancel</a>
 </header>
 <nav class="crumbs" aria-label="Breadcrumb">
@@ -33,7 +47,8 @@
     display: contents;
   }
   .bar__back,
-  .bar__cancel {
+  .bar__cancel,
+  .bar__feedback {
     display: none;
   }
   .bar__title {
@@ -89,7 +104,8 @@
       background: var(--p-surface);
     }
     .bar__back,
-    .bar__cancel {
+    .bar__cancel,
+    .bar__feedback {
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -103,9 +119,22 @@
         outline-offset: -2px;
       }
     }
-    .bar__back {
+    .bar__back,
+    .bar__feedback {
       flex: none;
       width: 32px;
+    }
+    .bar__feedback {
+      height: 40px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--p-text-secondary);
+      cursor: pointer;
+
+      &:hover {
+        color: var(--p-text);
+      }
     }
     .bar__title {
       position: static;

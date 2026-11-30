@@ -1,6 +1,8 @@
 <script lang="ts">
   import ExternalLink from "@lucide/svelte/icons/external-link";
+  import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
   import { page } from "$app/state";
+  import { getFeedbackDialog } from "../feedback/dialog.svelte.ts";
   import { PORTAL_HOME } from "../paths.ts";
   import Button from "../ui/Button.svelte";
   import DogMark from "../ui/DogMark.svelte";
@@ -15,6 +17,8 @@
     /** For people without a role: sections are shown greyed out and cannot be opened. */
     locked?: boolean;
   } = $props();
+
+  const feedback = getFeedbackDialog();
 </script>
 
 <header class="topbar">
@@ -55,6 +59,16 @@
       {/if}
     </div>
     <div class="topbar__right">
+      <!-- On every screen, for everyone signed in: report a bug, request a feature or leave a comment. -->
+      <Button
+        variant="subtle"
+        size="sm"
+        icon={MessageSquarePlus}
+        aria-haspopup="dialog"
+        onclick={() => feedback.show()}
+      >
+        Feedback
+      </Button>
       <Button variant="outline" size="sm" icon={ExternalLink} href="/" target="_blank">
         View site<span class="p-sr-only"> (opens in a new tab)</span>
       </Button>

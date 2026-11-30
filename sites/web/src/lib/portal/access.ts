@@ -1,6 +1,7 @@
 // Where the portal sends someone, decided from their session alone. Kept free of SvelteKit imports so the rules can be tested without a browser.
 
 import {
+  FEEDBACK_ROOT,
   NO_ACCESS_PATH,
   PORTAL_HOME,
   isBarePortalPath,
@@ -28,9 +29,17 @@ export function isNoAccessPath(pathname: string): boolean {
 }
 
 /**
+ * Pages for everyone signed in, with or without a role: their feedback (My feedback and each
+ * item), so people waiting for a role can follow what they sent from the no-access screen.
+ */
+export function isOpenToEveryone(pathname: string): boolean {
+  return pathname === FEEDBACK_ROOT.slice(0, -1) || pathname.startsWith(FEEDBACK_ROOT);
+}
+
+/**
  * Where the portal shell must send someone who is on `url`, or null when they may stay. Signed out
  * people go to sign-in and come back here afterwards; people without a role go to the no-access
- * page; people with a role never see it. Choosing to sign out navigates on its own, so it is left
+ * page, except from their feedback; people with a role never see it. Choosing to sign out navigates on its own, so it is left
  * alone here.
  */
 export function portalRedirect(
@@ -46,7 +55,9 @@ export function portalRedirect(
   if (state.status !== "ready") return null;
   const onNoAccessPage = isNoAccessPath(url.pathname);
   if (state.canUsePortal && onNoAccessPage) return PORTAL_HOME;
-  if (!state.canUsePortal && !onNoAccessPage) return NO_ACCESS_PATH;
+  if (!state.canUsePortal && !onNoAccessPage && !isOpenToEveryone(url.pathname)) {
+    return NO_ACCESS_PATH;
+  }
   return null;
 }
 
