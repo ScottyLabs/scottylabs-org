@@ -68,6 +68,8 @@ pub const KEEP_FOR: Duration = Duration::from_secs(15 * 60);
 pub const MAX_BUILD_TIME: Duration = Duration::from_secs(30 * 60);
 /// How often unfetched exports are looked for.
 const SWEEP_EVERY: Duration = Duration::from_secs(30);
+/// How long past [`MAX_BUILD_TIME`] a build that never reported back counts as failed.
+const SWEEP_GRACE: Duration = Duration::from_secs(60);
 /// Estimates running at once across the service; each reads and compresses everything.
 const CONCURRENT_ESTIMATES: usize = 2;
 /// How long an estimate waits for one of those slots before answering 503.
@@ -439,12 +441,24 @@ impl Exports {
         }
     }
 
-    /// Deletes nothing itself: marks the exports that waited [`KEEP_FOR`] for a download as expired and returns them, and forgets the ones that ended [`KEEP_FOR`] ago.
-    fn sweep(&self, now: Instant) -> Vec<Dropped> {
+    /// Deletes nothing itself: marks the exports that waited [`KEEP_FOR`] for a download as expired and returns them with the files of builds that never finished, and forgets the ones that ended [`KEEP_FOR`] ago.
+    fn sweep(&self, now: Instant) -> (Vec<Dropped>, Vec<PathBuf>) {
         let mut inner = self.lock();
         let mut dropped = Vec::new();
+        let mut stuck = Vec::new();
         inner.jobs.retain(|id, job| {
             let old = now.saturating_duration_since(job.since) >= KEEP_FOR;
+            // A build stops itself at its limit; one that never reported back (its task ended unexpectedly) is failed a minute later.
+            if matches!(job.phase, Phase::Building)
+                && now.saturating_duration_since(job.since) >= MAX_BUILD_TIME + SWEEP_GRACE
+            {
+                stuck.push(job.file.clone());
+                job.phase = Phase::Failed {
+                    reason: BuildError::TooLong.reason(),
+                };
+                job.since = now;
+                return true;
+            }
             match job.phase {
                 Phase::Ready { bytes, .. } if old => {
                     dropped.push(Dropped {
@@ -465,7 +479,7 @@ impl Exports {
             starts.retain(|at| now.saturating_duration_since(*at) < HOUR);
             !starts.is_empty()
         });
-        dropped
+        (dropped, stuck)
     }
 
     /// Marks one ready export as expired, when a newer one replaces it.
@@ -685,9 +699,56 @@ pub async fn start(
                 return Err(StartError::Refused(refusal));
             }
         };
+    // From here the export must either start or be forgotten, even if the client goes away and this request is dropped, so the rest runs in a task of its own.
+    let task = tokio::spawn(begin(
+        state.clone(),
+        viewer.clone(),
+        Reserved {
+            id,
+            started,
+            previous,
+            written,
+            file,
+            path,
+        },
+        meta(state, viewer, id, options, moment),
+        password,
+    ));
+    task.await
+        .map_err(|error| AppError::Internal(anyhow!("starting an export: {error}")))?
+        .map_err(StartError::Failed)
+}
+
+/// An export recorded in [`Exports`] whose build has not started yet.
+struct Reserved {
+    id: Uuid,
+    started: Instant,
+    previous: Option<Uuid>,
+    written: Arc<AtomicU64>,
+    file: File,
+    path: PathBuf,
+}
+
+/// Records `export.started` with the roles read again, replaces the admin's unfetched export, and starts the build; or forgets the export.
+async fn begin(
+    state: AppState,
+    viewer: Viewer,
+    reserved: Reserved,
+    meta: Meta,
+    password: Zeroizing<String>,
+) -> AppResult<Status> {
+    let Reserved {
+        id,
+        started,
+        previous,
+        written,
+        file,
+        path,
+    } = reserved;
+    let options = meta.options;
     let recorded: AppResult<Viewer> = async {
         let mut tx = state.db.begin().await?;
-        let viewer = permissions::recheck(&mut tx, viewer).await?;
+        let viewer = permissions::recheck(&mut tx, &viewer).await?;
         if !permissions::can_export_content(&viewer) {
             return Err(not_allowed());
         }
@@ -714,15 +775,14 @@ pub async fn start(
             state.exports.cancel(id, started);
             drop(file);
             remove(&path).await;
-            return Err(error.into());
+            return Err(error);
         }
     };
     if let Some(previous) = previous
         && let Some(dropped) = state.exports.expire(previous, Instant::now())
     {
-        delete_unfetched(state, dropped, "replaced by a newer export").await;
+        delete_unfetched(&state, dropped, "replaced by a newer export").await;
     }
-    let meta = meta(state, &viewer, id, options, moment);
     tokio::spawn(build(
         state.clone(),
         id,
@@ -734,7 +794,7 @@ pub async fn start(
     state
         .exports
         .status(id, viewer.user_id)
-        .ok_or_else(|| StartError::Failed(AppError::Internal(anyhow!("an export vanished"))))
+        .ok_or_else(|| AppError::Internal(anyhow!("an export vanished")))
 }
 
 pub fn not_allowed() -> AppError {
@@ -843,7 +903,12 @@ async fn delete_unfetched(state: &AppState, dropped: Dropped, why: &str) {
 
 /// Deletes exports nobody downloaded within [`KEEP_FOR`].
 pub async fn sweep(state: &AppState, now: Instant) {
-    for dropped in state.exports.sweep(now) {
+    let (dropped, stuck) = state.exports.sweep(now);
+    for file in stuck {
+        tracing::warn!("a content export never finished; deleting its file");
+        remove(&file).await;
+    }
+    for dropped in dropped {
         delete_unfetched(state, dropped, "not downloaded within 15 minutes").await;
     }
 }

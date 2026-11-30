@@ -698,9 +698,10 @@ fn unfetched_exports_expire_and_finished_ones_are_forgotten() {
     assert!(
         exports
             .sweep(at + KEEP_FOR - Duration::from_secs(1))
+            .0
             .is_empty()
     );
-    let dropped = exports.sweep(at + KEEP_FOR);
+    let (dropped, _) = exports.sweep(at + KEEP_FOR);
     assert_eq!(dropped.len(), 1);
     assert_eq!(dropped[0].id, waiting);
     assert_eq!(
@@ -712,12 +713,29 @@ fn unfetched_exports_expire_and_finished_ones_are_forgotten() {
         NotReady::Expired
     );
     // Fifteen minutes after it expired, it is forgotten.
-    assert!(exports.sweep(at + KEEP_FOR * 2).is_empty());
+    assert!(exports.sweep(at + KEEP_FOR * 2).0.is_empty());
     assert!(exports.status(waiting, owner).is_none());
     assert_eq!(
         exports.take(waiting, owner, at).unwrap_err(),
         NotReady::Unknown
     );
+}
+
+#[test]
+fn a_build_that_never_reports_back_fails_after_its_limit() {
+    let exports = Exports::new(PathBuf::from("/nowhere"));
+    let owner = Uuid::now_v7();
+    let at = Instant::now();
+    let id = reserve(&exports, owner, at).unwrap();
+    let (_, stuck) = exports.sweep(at + MAX_BUILD_TIME);
+    assert!(stuck.is_empty());
+    let (_, stuck) = exports.sweep(at + MAX_BUILD_TIME + SWEEP_GRACE);
+    assert_eq!(stuck, [PathBuf::from("/nowhere")]);
+    let status = exports.status(id, owner).unwrap();
+    assert_eq!(status.state, State::Failed);
+    assert!(status.failure.unwrap().contains("30 minutes"));
+    // The admin may start another.
+    assert!(reserve(&exports, owner, at + MAX_BUILD_TIME + SWEEP_GRACE).is_ok());
 }
 
 #[test]
