@@ -45,6 +45,7 @@ Local development runs Vite on port 5173 and the service on 127.0.0.1:8080. Vite
 | `SEED_DEMO_CONTENT` | dev shell and preview profile | optional |
 | `RUST_LOG` | anywhere | optional |
 | `PUBLIC_POSTHOG_KEY`, `PUBLIC_POSTHOG_HOST` | governance `posthog` feature, prod profile; kennel serves them to the browser in `/_app/env.js` and passes them to the service | optional. Page views on public pages are sent only when both are set (see Changes, "2026-11-25, client-side privacy and page headers"); the service then lets public pages connect to the host |
+| `EXPORT_DIR` | anywhere; a plain path, not a secret | optional. An absolute path where content exports are built and wait to be downloaded (see "Content export"). Unset, `/tmp/scottylabs-site-exports-<bind address>`. Set it to a directory on disk where `/tmp` is a RAM-backed tmpfs, since an export with images is about as large as all the uploads |
 
 Dev login rules, enforced in the service:
 
@@ -212,6 +213,7 @@ Authenticated endpoints send no CORS headers. Public `GET /api/public/*` endpoin
 | Sync directors and heads from governance | yes | no | no |
 | See public sections that are not live yet, on the public pages | yes | yes | yes |
 | Make a public section live or hide it | yes | no | no |
+| Download a content export (`permissions::can_export_content`); each export only by the admin who started it | yes | no | no |
 
 Extra rules:
 
@@ -316,6 +318,19 @@ Rules: name 1 to 60 characters; summary 1 to 48; description up to 4000 characte
 
 The sections are `projects` (`/projects` and below, `GET /api/public/projects*`), `committees` (`/committees` and below, `GET /api/public/committees*`) and `ticker` (the home page ticker, `GET /api/public/ticker`). Rules are in Changes, "2026-11-28, launch switches for the public pages".
 
+### Content export
+
+An encrypted copy of the site's content for admins, built in the background and downloaded once (`src/export/`, `src/routes/export.rs`; web `src/routes/portal/export/`, `src/lib/portal/content-export.ts`). Rules are in Changes, "2026-11-29, encrypted content export".
+
+| Method and path | Who |
+| -- | -- |
+| GET `/api/export/estimate` | admins. `ExportEstimateResponse`: `counts` per kind, `dataBytes` and `auditBytes` (the JSON before compression), `mediaBytes` (the largest stored copy of every upload), `sizes` (the download size for each of the four option combinations) and `current` (the admin's export that is building or ready, or null). At most two estimates run at once; a third waits 3 seconds, then answers `503` |
+| POST `/api/export` | admins, with CSRF. Body `ExportStartInput` `{ "password", "includeMedia", "includeAudit" }`. Answers `202` with `ExportStatus` (`state: "building"`). `422` at `password` for fewer than 12 or more than 1,024 characters (counted as Unicode code points; length is the only rule). `409` while the admin's last export is building, `503` while two are building, `429` with `Retry-After` past five starts in an hour. A ready export the admin has not downloaded is replaced (`export.expired`) |
+| GET `/api/export/:id` | the admin who started it (`404` for anyone else). `ExportStatus`: `state` `building` (with `bytesWritten`), `ready` (with `bytes`, `expiresAt` and `downloadUrl`), `failed` (with `failure`, a sentence), `downloaded` or `expired` |
+| GET `/api/export/:id/download` | the admin who started it, once. `200` with `Content-Type: application/zip`, `Content-Disposition: attachment; filename="scottylabs-org-export-<YYYY-MM-DD>.zip"` (the day in Pittsburgh), `Content-Length` and `Cache-Control: no-store`. The file is deleted as the download starts. `409` while building, after a failure or when already downloaded; `404` once expired. `HEAD` answers the headers without using up the download |
+
+Audit (`audit::subject::CONTENT_EXPORT`, `subject_id` the export id, no committee; Recent activity links admins to `/portal/export/`): `export.started` (actor, details `{ "options" }`), `export.downloaded` (actor, `{ "options", "bytes" }`), `export.failed` (no actor, `{ "options", "reason" }`) and `export.expired` (no actor, `{ "options", "bytes", "why" }`). No entry, log line or error holds the password.
+
 ### Approvals
 
 | Method and path | Who |
@@ -374,6 +389,8 @@ Headers on every response: `X-Content-Type-Options: nosniff`, `Referrer-Policy: 
 
 - Database connections: anonymous work (`/api/public/*` and the `/projects/<slug>/` shells) holds at most half the pool at once (`AppState::public_slots`) and waits at most 2 seconds for its turn, then answers 503 (public endpoints send their last good copy), so the health check and the portal keep the other half.
 
+- Content exports: one building at a time per admin and two across the service, five started per admin in any hour, 30 minutes to build, and 15 minutes to download a finished one. Built in the background, so no request waits for one; the download is streamed from the file. See "Content export".
+
 - Per IP: starting a sign-in 60 a minute (a campus network often shares one address), dev sign-in and its persona list 20 a minute, writes 120 a minute, uploads 30 a minute. A refused `GET /api/auth/login` redirects to `/portal/sign-in/?error=rate_limited` instead of answering JSON. When the service listens on a loopback address only, a loopback peer is kennel's proxy and the client is `CF-Connecting-IP`, then the right-most `X-Forwarded-For`; listening on every interface, and from any other peer, those headers are ignored.
 
 ## Ownership of files
@@ -391,10 +408,31 @@ Each area keeps the files below; change another area's files only together with 
 | Overview | `routes/overview.rs` and `routes/overview/`, `routes/approvals.rs` and `routes/approvals/`; web: `src/routes/portal/+page.svelte`, `src/lib/portal/overview/`, `src/lib/portal/approvals/`, `src/routes/portal/people/` |
 | Sign-in and governance | `auth/`, `routes/auth.rs`, `routes/auth/`, `routes/people/governance*`, `seed/people.rs`, `migrations/05*` and `07*`, `.gitleaks.toml`, `docs/implementation/sign-in-recovery.md` |
 | Launch switches | `launch.rs`, `routes/site.rs` and `routes/site/`, migrations `10*`; web: `src/lib/site/sections.ts`, `src/lib/site/PreviewBanner.svelte`, the launch rules at the end of `src/app.css`, `src/routes/(site)/{projects,committees}/+layout.ts`, `src/lib/portal/public-site.ts`, `src/routes/portal/site/` |
+| Content export | `export/`, `routes/export.rs`; web: `src/lib/portal/content-export.ts`, `src/routes/portal/export/` |
 
 ## Changes
 
 Record changes to this contract here, newest first, with the reason.
+
+### 2026-11-29, encrypted content export
+
+Admins can download a password-protected copy of everything the portal manages, to keep or to move elsewhere, from the portal's Content export screen. No migration. Code: `src/export/` (`mod.rs` the jobs, limits and files, `produce.rs` the reading, `archive.rs` the writing and the estimate), `src/routes/export.rs`; web `src/routes/portal/export/`, `src/lib/portal/content-export.ts`. The `zip` crate is new (features `aes-crypto` and `deflate-flate2` only; deflate runs on flate2's Rust backend, which the PNG encoder already builds), and `zeroize`, already in `Cargo.lock`, is now a direct dependency.
+
+- **Format.** One ZIP archive, every entry encrypted with AES-256 (WinZip AE-2) and the admin's password, which 7-Zip, Keka, The Unarchiver and WinZip open with a password prompt; macOS Archive Utility cannot. Images are stored as they are, JSON and text are deflated, and entries carry permissions `0600`. As in every ZIP, entry names and sizes can be read without the password; their contents cannot.
+- **Contents.**
+  - `README.txt`: what it is, when (Pittsburgh time and UTC) and from which site (`APP_URL`) it was exported and by whom, the schema version (the latest applied migration), the options, counts per kind, every file with its size, how to open it, the shape of each data file, that seed images (`/seed/...`) come with the site and are not included, and what is never exported.
+  - `manifest.json`: format and version, export id, time, site, exporter, schema version, options, counts, and every other file's path, size and SHA-256.
+  - `data/projects.json` (every state, with `editors`, `redirects` and the settings), `data/committee-pages.json` (each committee with its draft and published page and who saved and published it), `data/announcements.json` (every state), `data/approvals.json` (with snapshots and notes), `data/people.json` (id, Andrew ID, name, email, `keycloakSubject`, created, last seen, first Keycloak link), `data/roles.json`, `data/governance.json` (opt-outs, admin group opt-outs, heads and directors), `data/public-sections.json` (each section's state, whether it follows the default, who changed it), `data/media.json` (upload metadata, with `file` and `inArchive`) and, when asked, `data/audit-log.json`. Arrays have one object per line; times are UTC; people are named by id.
+  - `media/<id>.<jpg|png>`, when asked: the largest stored copy of every upload (uploads are re-encoded, so the original file is not kept), read from Postgres or S3 as each row says.
+  - Never: sessions, sign-in attempts, refresh and ID tokens, CSRF tokens, dev sign-in keys or fingerprints, or configuration secrets. Each data file names the columns it reads; `export::tests::the_archive_never_holds_secrets_or_session_material` puts known values in all of those places and checks the archive's files, fields and contents.
+- **Consistency and memory.** The data files come from one `REPEATABLE READ, READ ONLY` transaction (`idle_in_transaction_session_timeout` raised to 5 minutes inside it), read a page at a time by id. Images are read first, one at a time. The reader runs on the async runtime and sends pieces of at most 64 KB of JSON, or an image's chunks, through a channel of 8 to a blocking thread that compresses, encrypts and writes, so memory stays at a few pages and one image whatever the size of the export.
+- **The password** is 12 to 1,024 characters, counted as Unicode code points, with no other rule. It is read from the request body without logging anything about a body that does not parse (the body's bytes are wiped once parsed, when the service holds the only copy), held as `Zeroizing<String>` until the archive is written, and never logged, stored, audited, echoed or put in a URL.
+- **Files.** The archive is written to a new file with a random name and mode `0600` in `EXPORT_DIR` (see Environment), a directory the service creates with mode `0700`; an existing one must belong to the service's user and not be a link, and is made private if it is not. Startup deletes every file in it, after binding, since jobs live in memory. A finished export waits 15 minutes for its download, then is deleted (a sweep every 30 seconds); a download deletes the file as it starts and streams from the open handle; a failed build deletes its file.
+- **Limits** (see "Limits on requests"): one building per admin (`409`), two across the service (`503`), five starts per admin per hour (`429` with `Retry-After` and the minutes to wait), 30 minutes to build (then `failed`), two estimates at once. Jobs, like the rate limits, live in one process's memory: a restart forgets them and their files go at the next start, and with several replicas an export is only reachable on the one that built it.
+- **Estimate.** `GET /api/export/estimate` runs the same reader over everything, with images as placeholders of their size, into four unencrypted archives that only count bytes (one per option combination), and adds what AES adds to each entry (`archive::AES_ENTRY_OVERHEAD`, 50 bytes). Images kept in Postgres are measured; for images in S3 the largest copy's size is worked out from `media.bytes` by its share of the pixels. On the seeded development data the estimates were within 0.6% of the real downloads (16,471 against 16,513 bytes without options, 949,574 against 949,671 with both); what differs is mostly the audit entries written between the estimate and the export.
+- **Portal.** `/portal/export/` (admins; others get an empty state), in the account menu after Public site and linked from the Public site screen. What an export holds with counts; Include uploaded images (with their count and size) and Include the audit log (entries and size), on images by default; the estimated download size as the options change; a password and a confirmation with show and hide, "Suggest a strong password" (five groups of five letters and digits without look-alikes, about 145 bits, from `crypto.getRandomValues`, with Copy), "Keep this password with the file. We don't store it, so without it the export can't be opened." and which apps open the file. Download export asks "Download an encrypted export of about <size>?" with what it holds, then shows Preparing your export with a progress bar (bytes written against the estimate), lets the browser download the archive through a link with `download` (streamed to disk, nothing held in the page) and confirms with a toast. A building export found when the page opens downloads when ready; a ready one waits for Download export. The page forgets the password once the export has started.
+- **Tests.** `export/tests.rs` (admins only and only the starter, the archive opens with its password and not without, once, the estimate within 1%, no secrets, password lengths and CSRF, the three limits through the API, expiry, the directory and leftovers, images from S3 and Postgres), unit tests in `export/archive.rs` (the estimate matches the archive it measures; every entry needs the password) and `export/produce.rs`; `tests/content-export.test.ts` in `sites/web`.
+- **Ops.** Set `EXPORT_DIR` to a private directory on disk where `/tmp` is a tmpfs.
 
 ### 2026-11-28, launch switches for the public pages
 
