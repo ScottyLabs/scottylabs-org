@@ -737,3 +737,78 @@ export interface PublicSectionsResponse {
 export interface PublicSectionInput {
   state: PublicSectionState;
 }
+
+// ---------------------------------------------------------------------------
+// Content export (admins)
+
+/** What an export includes besides the data files. */
+export interface ExportOptions {
+  /** The largest stored copy of every uploaded image. */
+  includeMedia: boolean;
+  /** data/audit-log.json, which can be large. */
+  includeAudit: boolean;
+}
+
+/** POST /api/export. The password is used to encrypt the archive and is never stored. */
+export interface ExportStartInput extends ExportOptions {
+  /** 12 to 1,024 characters; length is the only rule. */
+  password: string;
+}
+
+export type ExportState = "building" | "ready" | "failed" | "downloaded" | "expired";
+
+/** GET /api/export/:id, and the answer of POST /api/export (202). */
+export interface ExportStatus {
+  id: string;
+  state: ExportState;
+  options: ExportOptions;
+  startedAt: string;
+  /** While building: bytes of the archive written so far. */
+  bytesWritten: number | null;
+  /** Once ready: the archive's size. */
+  bytes: number | null;
+  /** While ready: when it is deleted unless downloaded (15 minutes). */
+  expiresAt: string | null;
+  /** When it failed: why, as a sentence to show. */
+  failure: string | null;
+  /** While ready: GET it to download the archive, once. */
+  downloadUrl: string | null;
+}
+
+/** How many of each kind of record an export holds. */
+export interface ExportCounts {
+  projects: number;
+  committeePages: number;
+  announcements: number;
+  approvals: number;
+  people: number;
+  roles: number;
+  /** Governance opt-outs, admin group opt-outs, heads and directors together. */
+  governance: number;
+  publicSections: number;
+  /** Uploaded images described in data/media.json. */
+  media: number;
+  /** Uploaded images whose files would be in the archive. */
+  mediaFiles: number;
+  auditEntries: number;
+}
+
+/** The download size for one combination of options. */
+export interface ExportSizeEstimate extends ExportOptions {
+  bytes: number;
+}
+
+/** GET /api/export/estimate (admins). */
+export interface ExportEstimateResponse {
+  counts: ExportCounts;
+  /** The data files but the audit log, as JSON before compression. */
+  dataBytes: number;
+  /** The audit log as JSON before compression. */
+  auditBytes: number;
+  /** The largest stored copy of every uploaded image together. */
+  mediaBytes: number;
+  /** One per combination of options. */
+  sizes: ExportSizeEstimate[];
+  /** This admin's export that is building or waiting to be downloaded. */
+  current: ExportStatus | null;
+}

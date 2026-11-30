@@ -1,11 +1,13 @@
 <script lang="ts">
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ExternalLink from "@lucide/svelte/icons/external-link";
+  import FileLock from "@lucide/svelte/icons/file-lock";
   import Globe from "@lucide/svelte/icons/globe";
   import Lock from "@lucide/svelte/icons/lock";
   import LogOut from "@lucide/svelte/icons/log-out";
   import { isApiError } from "../../api/client.ts";
   import { PUBLIC_SITE_SETTINGS } from "../../site/sections.ts";
+  import { CONTENT_EXPORT_PATH } from "../content-export.ts";
   import { canSeePeople, describeAuthMode, describeRoles } from "../roles.ts";
   import { getPortalSession } from "../session.svelte.ts";
   import { getToasts } from "../toasts.svelte.ts";
@@ -46,7 +48,11 @@
     }
     // When visitors see each new section of the public site.
     if (me !== null && me.permissions.isAdmin) {
-      list.push({ label: "Public site", icon: Globe, href: PUBLIC_SITE_SETTINGS });
+      list.push(
+        { label: "Public site", icon: Globe, href: PUBLIC_SITE_SETTINGS },
+        // An encrypted copy of the site's content (services/site/src/export).
+        { label: "Content export", icon: FileLock, href: CONTENT_EXPORT_PATH },
+      );
     }
     if (compact) {
       list.push({ label: "View site", icon: ExternalLink, href: "/", external: true });

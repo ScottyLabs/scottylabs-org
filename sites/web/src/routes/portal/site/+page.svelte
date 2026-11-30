@@ -24,6 +24,7 @@
     liveSections,
     readinessText,
   } from "#lib/portal/public-site.ts";
+  import { CONTENT_EXPORT_PATH } from "#lib/portal/content-export.ts";
   import { getPortalSession } from "#lib/portal/session.svelte.ts";
   import { getToasts } from "#lib/portal/toasts.svelte.ts";
   import {
@@ -194,6 +195,9 @@
         A change reaches visitors within a minute. A section nobody has changed follows this
         deployment&rsquo;s default.
       </p>
+      <p class="site-sections__footnote">
+        Need a copy of the site&rsquo;s content? <a href={CONTENT_EXPORT_PATH}>Download a content export</a>.
+      </p>
     {/if}
   </div>
 
@@ -323,5 +327,16 @@
     color: var(--p-text-tertiary);
     font-size: 0.8125rem;
     line-height: 18px;
+
+    & a {
+      color: var(--p-text);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    & a:focus-visible {
+      outline: 2px solid var(--p-focus);
+      outline-offset: 2px;
+      border-radius: 2px;
+    }
   }
 </style>
