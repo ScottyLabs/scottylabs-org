@@ -181,7 +181,7 @@ Deno.test("screenshots must be images of 5 MB or less", () => {
   );
 });
 
-Deno.test("the list's filters come from the address, and everyone's only for admins", () => {
+Deno.test("the list's filters come from the address; admins start on everyone's, others see their own", () => {
   const params = new URLSearchParams("view=all&kind=bug&status=in_progress");
   assert.deepEqual(filtersFrom(params, true), { view: "all", kind: "bug", status: "in_progress" });
   assert.deepEqual(filtersFrom(params, false), {
@@ -189,8 +189,14 @@ Deno.test("the list's filters come from the address, and everyone's only for adm
     kind: "bug",
     status: "in_progress",
   });
-  assert.deepEqual(filtersFrom(new URLSearchParams("kind=praise&status=closed"), true), {
+  assert.deepEqual(filtersFrom(new URLSearchParams("view=mine"), true), {
     view: "mine",
+    kind: null,
+    status: null,
+  });
+  assert.deepEqual(filtersFrom(new URLSearchParams(""), false).view, "mine");
+  assert.deepEqual(filtersFrom(new URLSearchParams("kind=praise&status=closed"), true), {
+    view: "all",
     kind: null,
     status: null,
   });

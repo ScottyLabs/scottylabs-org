@@ -594,7 +594,7 @@ Added 2026-11-30. Contract: "Feedback" and Changes, "2026-11-30, in-portal feedb
 | FB-4 | Sending confirms with a toast that links to the item. Closing the dialog keeps the draft for the same person in that tab |
 | FB-5 | Anyone signed in, with or without a role, can send feedback. My feedback lists their own items, newest first, with kind, status and last activity; each item shows what was sent and attached, the screenshot, status changes and replies, and takes replies |
 | FB-6 | The sender can withdraw an item while it is New. Withdrawn items take no replies and are deleted after 90 days |
-| FB-7 | Admins see everyone's feedback on the same screen (Mine and All, filters by kind and status, a count of new items), see who sent each item and when, reply, and set the status: New, Planned, In progress, Done or Won't do. Status changes appear in the conversation. Directors and leads see only their own |
+| FB-7 | Admins see everyone's feedback on the same screen, opening on All (Mine and All, filters by kind and status, a count of new items), see who sent each item and when, reply, and set the status: New, Planned, In progress, Done or Won't do. Status changes appear in the conversation. Directors and leads see only their own |
 | FB-8 | Screenshots are cleaned like uploads (metadata removed, re-encoded) but kept privately: never on the public site, shown only to the sender and admins, and never cached |
 | FB-9 | While any feedback is New, the admin's overview lists it under "Needs attention" |
 | FB-10 | Sending, status changes and withdrawing are in the activity log without the text. Each person may send 10 items and 60 replies an hour and attach 20 screenshots a day |

@@ -147,7 +147,8 @@ export function filtersFrom(
   const kind = params.get("kind");
   const status = params.get("status");
   return {
-    view: canTriage && params.get("view") === "all" ? "all" : "mine",
+    // Admins start in the inbox; ?view=mine shows only their own.
+    view: canTriage && params.get("view") !== "mine" ? "all" : "mine",
     kind: isFeedbackKind(kind) ? kind : null,
     status: isFeedbackStatus(status) ? status : null,
   };

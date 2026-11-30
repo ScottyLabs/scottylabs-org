@@ -135,7 +135,9 @@
   function setParams(changes: Record<string, string | null>): void {
     const params = new URLSearchParams(page.url.searchParams.toString());
     for (const [key, value] of Object.entries(changes)) {
-      if (value === null || value === "" || value === "all" || value === "mine") params.delete(key);
+      // "all" is each filter's default; for an admin "mine" is a choice and stays in the address.
+      const isDefault = value === null || value === "" || value === "all" || (key === "view" && !canTriage);
+      if (isDefault) params.delete(key);
       else params.set(key, value);
     }
     const search = params.toString();
