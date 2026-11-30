@@ -1,8 +1,12 @@
 <script lang="ts">
   import Button from "#lib/components/Button.svelte";
+  import Ticker from "#lib/ticker/Ticker.svelte";
   // inlined so the background never flashes blank
   import heroBg from "#lib/assets/hero-bg.svg?inline";
 
+  // The strip the home page had before the portal. Visitors see it, as it was, until an admin makes
+  // the ticker live (src/lib/site/sections.ts); the page's CSS picks one or the other from the
+  // state the service writes on <html>, before the first paint.
   const events = [
     {
       text: "Check out CollegeCart from the Labrador committee!",
@@ -39,7 +43,7 @@
       </div>
 
       <div class="action-buttons">
-        <a href="https://tartanconnect.cmu.edu/scottylabs/club_signup" target="_blank">
+        <a href="https://tartanconnect.cmu.edu/scottylabs/club_signup" target="_blank" rel="noopener noreferrer">
           <Button label="Join our mailing list" variant="primary" />
         </a>
         <a href="mailto:hello@scottylabs.org">
@@ -53,16 +57,20 @@
       <img src={heroBg} alt="" fetchpriority="high" />
     </div>
   </div>
-  <div class="events-container">
+  <div class="events-container" data-sl-instead="ticker">
     <div class="centered-section">
       <div class="events">
         {#each events as { text, url } (url)}
-          <a href={url} target="_blank">
+          <a href={url} target="_blank" rel="noopener noreferrer">
             <button class="events__button">{text}</button>
           </a>
         {/each}
       </div>
     </div>
+  </div>
+  <!-- Announcements from the portal, between the strip's two hairlines. -->
+  <div class="ticker-slot" data-sl-needs="ticker">
+    <Ticker />
   </div>
 </section>
 
@@ -105,6 +113,30 @@
       margin-top: 20px;
       margin-inline: calc(-1 * var(--padding));
       overflow: hidden;
+    }
+  }
+  /* With the ticker, which shows while it is live and to people signed in to the portal (the same
+     test as data-sl-needs in app.css). The rules above are the home page from before it. */
+  :global(html:is(:not([data-sl-live]), [data-sl-live~="ticker"], [data-sl-viewer])) .hero-container {
+    /* Clip without scrolling, so focusing an announcement in the ticker cannot shift the hero. */
+    overflow: clip;
+  }
+  @media (max-width: 1024px) {
+    /* The ticker sits between the text and the art, so the art's wrapper steps aside. */
+    :global(html:is(:not([data-sl-live]), [data-sl-live~="ticker"], [data-sl-viewer])) .hero-container {
+      display: flex;
+      flex-direction: column;
+    }
+    :global(html:is(:not([data-sl-live]), [data-sl-live~="ticker"], [data-sl-viewer])) .centered-section--relative {
+      display: contents;
+    }
+    :global(html:is(:not([data-sl-live]), [data-sl-live~="ticker"], [data-sl-viewer])) .hero-section {
+      order: 1;
+      padding-inline: var(--padding);
+    }
+    :global(html:is(:not([data-sl-live]), [data-sl-live~="ticker"], [data-sl-viewer])) .hero-background {
+      order: 3;
+      margin-inline: 0;
     }
   }
   .title {
@@ -222,6 +254,26 @@
       &:active {
         background-color: var(--black-100);
       }
+    }
+  }
+
+  .ticker-slot {
+    position: absolute;
+    bottom: 110px;
+    left: 0;
+    right: 0;
+    backdrop-filter: blur(2px);
+    @media (max-width: 1024px) {
+      order: 2;
+      position: static;
+      margin-top: 40px;
+    }
+  }
+  /* With nothing to announce, the strip's two hairlines become one. */
+  .ticker-slot:not(:has(:global(.ticker))) {
+    border-top: 1px solid var(--p-border);
+    @media (max-width: 1024px) {
+      margin-top: 20px;
     }
   }
 </style>
