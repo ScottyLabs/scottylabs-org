@@ -122,36 +122,3 @@ li {
 a {
   text-decoration: none;
 }
-
-/* The public site's launch switches (src/lib/site/sections.ts). The site service writes the live
-   sections on <html> as data-sl-live, and data-sl-viewer for someone signed in to the portal, who
-   sees every section. Pages are the same for everyone otherwise, so these rules decide before the
-   first paint. Without data-sl-live (Vite in development) every section shows. */
-
-/* Shown only while the section shows to this visitor. */
-html[data-sl-live]:not([data-sl-live~="projects"], [data-sl-viewer]) [data-sl-needs~="projects"],
-html[data-sl-live]:not([data-sl-live~="committees"], [data-sl-viewer])
-  [data-sl-needs~="committees"],
-html[data-sl-live]:not([data-sl-live~="ticker"], [data-sl-viewer]) [data-sl-needs~="ticker"] {
-  display: none !important;
-}
-
-/* What visitors see in the section's place until then, such as the events strip for the ticker. */
-html:is(:not([data-sl-live]), [data-sl-live~="projects"], [data-sl-viewer])
-  [data-sl-instead~="projects"],
-html:is(:not([data-sl-live]), [data-sl-live~="committees"], [data-sl-viewer])
-  [data-sl-instead~="committees"],
-html:is(:not([data-sl-live]), [data-sl-live~="ticker"], [data-sl-viewer])
-  [data-sl-instead~="ticker"] {
-  display: none !important;
-}
-
-/* Notes for people signed in to the portal about what visitors do not see yet, and inside them
-   what only admins can do. */
-html:not([data-sl-live][data-sl-viewer]) [data-sl-preview-of],
-html[data-sl-live~="projects"] [data-sl-preview-of="projects"],
-html[data-sl-live~="committees"] [data-sl-preview-of="committees"],
-html[data-sl-live~="ticker"] [data-sl-preview-of="ticker"],
-html:not([data-sl-viewer="admin"]) [data-sl-admin-only] {
-  display: none !important;
-}
