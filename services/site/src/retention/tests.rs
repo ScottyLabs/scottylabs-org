@@ -364,3 +364,88 @@ async fn a_second_replica_skips_the_run(db: PgPool) {
     other.rollback().await.unwrap();
     assert!(run(&db, &store(&db)).await.unwrap().is_some());
 }
+
+/// A feedback item in `status`, sent `days_ago`, withdrawn then when `status` is withdrawn, with a reply and a screenshot.
+async fn feedback(db: &PgPool, author: Uuid, status: &str, days_ago: i32) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO feedback_items (id, kind, status, title, body, author_id, created_at, withdrawn_at)
+         VALUES ($1, 'bug', $2, 'Broken', 'It broke', $3, now() - make_interval(days => $4),
+                 CASE WHEN $2 = 'withdrawn' THEN now() - make_interval(days => $4) END)",
+    )
+    .bind(id)
+    .bind(status)
+    .bind(author)
+    .bind(days_ago)
+    .execute(db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO feedback_entries (id, item_id, kind, author_id, body)
+         VALUES ($1, $2, 'reply', $3, 'Any news?')",
+    )
+    .bind(Uuid::now_v7())
+    .bind(id)
+    .bind(author)
+    .execute(db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO feedback_screenshots (item_id, content_type, width, height, data)
+         VALUES ($1, 'image/png', 1, 1, '\\x89504e47')",
+    )
+    .bind(id)
+    .execute(db)
+    .await
+    .unwrap();
+    id
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn withdrawn_feedback_goes_after_ninety_days_and_the_rest_stays(db: PgPool) {
+    testing::ensure_committees(&db).await;
+    let sender = testing::user(&db, "sender", &[]).await;
+    let old_withdrawn = feedback(&db, sender.id, "withdrawn", 91).await;
+    let recent_withdrawn = feedback(&db, sender.id, "withdrawn", 30).await;
+    let old_done = feedback(&db, sender.id, "done", 400).await;
+    let old_new = feedback(&db, sender.id, "new", 400).await;
+
+    let report = run(&db, &store(&db)).await.unwrap().unwrap();
+    assert_eq!(report.feedback, 1);
+    assert!(!exists(&db, "feedback_items", old_withdrawn).await);
+    for kept in [recent_withdrawn, old_done, old_new] {
+        assert!(exists(&db, "feedback_items", kept).await);
+    }
+    // Its conversation and screenshot went with it.
+    let (entries, screenshots): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM feedback_entries), (SELECT count(*) FROM feedback_screenshots)",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!((entries, screenshots), (3, 3));
+
+    let again = run(&db, &store(&db)).await.unwrap().unwrap();
+    assert_eq!(again.feedback, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn erasing_a_person_keeps_their_feedback_without_them(db: PgPool) {
+    testing::ensure_committees(&db).await;
+    let gone = testing::user(&db, "leaver", &[]).await;
+    let item = feedback(&db, gone.id, "planned", 3).await;
+    sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(gone.id)
+        .execute(&db)
+        .await
+        .unwrap();
+    // Kept for the team as a record, like announcements and approvals, but no longer anyone's.
+    assert!(exists(&db, "feedback_items", item).await);
+    let authors: Vec<Option<Uuid>> = sqlx::query_scalar(
+        "SELECT author_id FROM feedback_items UNION ALL SELECT author_id FROM feedback_entries",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(authors, [None, None]);
+}

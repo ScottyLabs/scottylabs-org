@@ -91,15 +91,26 @@ pub fn sniff(bytes: &[u8]) -> Option<ImageFormat> {
     }
 }
 
-/// Widths to store for an image `original` pixels wide: each standard width below it, and the largest one capped at the original, so nothing is ever upscaled.
-pub fn target_widths(original: u32) -> Vec<u32> {
-    let mut widths: Vec<u32> = WIDTHS.iter().copied().filter(|w| *w < original).collect();
-    widths.push(original.min(WIDTHS[WIDTHS.len() - 1]));
+/// Widths to store for an image `original` pixels wide: each of the `standard` widths (narrowest first) below it, and the largest one capped at the original, so nothing is ever upscaled.
+fn widths_from(original: u32, standard: &[u32]) -> Vec<u32> {
+    let widest = standard.last().copied().unwrap_or(original);
+    let mut widths: Vec<u32> = standard.iter().copied().filter(|w| *w < original).collect();
+    widths.push(original.min(widest));
     widths.dedup();
     widths
 }
 
+/// The images pages show: a copy at each of [`WIDTHS`] up to the original's width.
 pub fn process(bytes: &[u8]) -> Result<Processed, ProcessError> {
+    process_to(bytes, &WIDTHS)
+}
+
+/// One copy at most `max_width` wide, for an image kept as a record rather than shown on pages, such as a screenshot sent with feedback. The same checks, limits and re-encoding as [`process`].
+pub fn process_single(bytes: &[u8], max_width: u32) -> Result<Processed, ProcessError> {
+    process_to(bytes, &[max_width.max(1)])
+}
+
+fn process_to(bytes: &[u8], standard: &[u32]) -> Result<Processed, ProcessError> {
     let format = sniff(bytes).ok_or(ProcessError::Unsupported)?;
     let (decoded, orientation) = decode(bytes, format)?;
     // Every variant is stored with 8 bits per channel, so a 16-bit original is narrowed first: each copy made from here on takes half the memory.
@@ -117,7 +128,7 @@ pub fn process(bytes: &[u8]) -> Result<Processed, ProcessError> {
     } else {
         (current.width(), current.height())
     };
-    let widths = target_widths(shown_width);
+    let widths = widths_from(shown_width, standard);
 
     // Shrink to the widest version first and turn that, so the turn never copies the full-size original.
     let widest = widths[widths.len() - 1];
@@ -301,11 +312,33 @@ pub(crate) mod tests {
 
     #[test]
     fn widths_never_upscale() {
+        let target_widths = |original| widths_from(original, &WIDTHS);
         assert_eq!(target_widths(4000), [480, 960, 1920]);
         assert_eq!(target_widths(1920), [480, 960, 1920]);
         assert_eq!(target_widths(1200), [480, 960, 1200]);
         assert_eq!(target_widths(960), [480, 960]);
         assert_eq!(target_widths(300), [300]);
+        assert_eq!(widths_from(2880, &[1920]), [1920]);
+        assert_eq!(widths_from(1000, &[1920]), [1000]);
+    }
+
+    #[test]
+    fn single_copies_are_capped_and_never_upscaled() {
+        let wide = process_single(&jpeg(2400, 1200), 1920).unwrap();
+        assert_eq!(wide.format, OutputFormat::Jpeg);
+        let sizes: Vec<(u32, u32)> = wide.variants.iter().map(|v| (v.width, v.height)).collect();
+        assert_eq!(sizes, [(1920, 960)]);
+        let narrow = process_single(&png(300, 200, 128), 1920).unwrap();
+        assert_eq!(narrow.format, OutputFormat::Png);
+        assert_eq!(narrow.variants.len(), 1);
+        assert_eq!(
+            narrow.largest().map(|v| (v.width, v.height)),
+            Some((300, 200))
+        );
+        assert!(matches!(
+            process_single(b"<svg/>", 1920),
+            Err(ProcessError::Unsupported)
+        ));
     }
 
     #[test]

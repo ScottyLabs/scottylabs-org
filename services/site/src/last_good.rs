@@ -2,7 +2,7 @@
 //!
 //! Only `GET /api/public/*` answers with status 200 that any cache may keep are kept, by path, and for the project list by committee: never a private one, such as an editor's preview of a section that is not live yet (`crate::launch`). Searches (`q`) are not kept: every search would be a new copy, and neither are paths written with percent-encoding, which name the same content under endless spellings. A copy served in place of an error says so with [`STALE_HEADER`] and is never cached, so the next request asks the database again.
 //!
-//! A copy never outlives what it shows: it goes when its path answers 404 or 410, when any write that can change public content succeeds (everything but draft saves, edit locks, sign-in, uploads and content exports), after [`MAX_AGE`], and for the ticker when its first announcement expires ([`KeepUntil`]). So an outage never brings back an archived project, an unpublished page or an ended announcement.
+//! A copy never outlives what it shows: it goes when its path answers 404 or 410, when any write that can change public content succeeds (everything but draft saves, edit locks, sign-in, uploads, content exports and feedback), after [`MAX_AGE`], and for the ticker when its first announcement expires ([`KeepUntil`]). So an outage never brings back an archived project, an unpublished page or an ended announcement.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -157,7 +157,7 @@ fn key(method: &Method, path: &str, query: Option<&str>) -> Option<String> {
     Some(path.to_owned())
 }
 
-/// Writes after which public answers may differ: everything under `/api` but draft saves, edit locks, sign-in, uploads and content exports, none of which change published content.
+/// Writes after which public answers may differ: everything under `/api` but draft saves, edit locks, sign-in, uploads, content exports and feedback, none of which change published content.
 fn changes_public_content(method: &Method, path: &str) -> bool {
     if !is_write(method) || !path.starts_with("/api/") {
         return false;
@@ -167,7 +167,9 @@ fn changes_public_content(method: &Method, path: &str) -> bool {
         || path.ends_with("/lock/take-over")
         || path.starts_with("/api/auth/")
         || (method == Method::POST && path == "/api/media")
-        || (method == Method::POST && path == "/api/export");
+        || (method == Method::POST && path == "/api/export")
+        || path == "/api/feedback"
+        || path.starts_with("/api/feedback/");
     !unchanged
 }
 
@@ -326,6 +328,10 @@ mod tests {
             (Method::POST, "/api/auth/logout"),
             (Method::POST, "/api/media"),
             (Method::POST, "/api/export"),
+            (Method::POST, "/api/feedback"),
+            (Method::POST, "/api/feedback/01/replies"),
+            (Method::PUT, "/api/feedback/01/status"),
+            (Method::POST, "/api/feedback/01/withdraw"),
         ] {
             assert!(!changes_public_content(&method, path), "{method} {path}");
         }

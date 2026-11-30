@@ -58,7 +58,8 @@ fn too_large() -> AppError {
     AppError::PayloadTooLarge("Choose an image of 5 MB or less.".into())
 }
 
-fn multipart_error(error: &MultipartError) -> AppError {
+/// A multipart body that could not be read: too large, or broken. Feedback screenshots share it.
+pub(super) fn multipart_error(error: &MultipartError) -> AppError {
     if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
         too_large()
     } else {
@@ -67,7 +68,7 @@ fn multipart_error(error: &MultipartError) -> AppError {
 }
 
 /// Reads a field into memory, refusing to go past `limit` bytes.
-async fn read_field(field: &mut Field<'_>, limit: usize) -> AppResult<Option<Bytes>> {
+pub(super) async fn read_field(field: &mut Field<'_>, limit: usize) -> AppResult<Option<Bytes>> {
     let mut buffer = BytesMut::new();
     while let Some(chunk) = field.chunk().await.map_err(|e| multipart_error(&e))? {
         if buffer.len() + chunk.len() > limit {

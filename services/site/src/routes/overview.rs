@@ -44,6 +44,8 @@ struct Scope {
     lead_projects: Vec<Uuid>,
     /// Committees whose submissions the viewer decides on.
     approves_for: Vec<&'static str>,
+    /// Whether the viewer looks after the feedback sent from the portal.
+    triages_feedback: bool,
 }
 
 impl Scope {
@@ -60,6 +62,7 @@ impl Scope {
             project_committees: slugs(permissions::project_committees(viewer)),
             lead_projects: viewer.lead_projects.clone(),
             approves_for: slugs(permissions::approves_for(viewer)),
+            triages_feedback: permissions::can_triage_feedback(viewer),
         }
     }
 }

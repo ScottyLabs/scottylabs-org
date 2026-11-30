@@ -1,4 +1,4 @@
-//! Per-IP request limits, kept in memory: starting a sign-in 60 a minute (a campus network often shares one address), dev sign-in 20, uploads 30, other writes 120, and searches of the public project list 60, which its handler counts. Other reads are not limited. A refused `GET /api/auth/login`, which is a page navigation, goes back to the sign-in page with `error=rate_limited` instead of a JSON error.
+//! Per-IP request limits, kept in memory: starting a sign-in 60 a minute (a campus network often shares one address), dev sign-in 20, uploads (and feedback, which may carry a screenshot) 30, other writes 120, and searches of the public project list 60, which its handler counts. Other reads are not limited. A refused `GET /api/auth/login`, which is a page navigation, goes back to the sign-in page with `error=rate_limited` instead of a JSON error.
 //!
 //! Each (class, client) pair has a token bucket that refills evenly over a minute. Idle buckets are pruned once a minute and the table has a hard size cap, so memory stays bounded however many addresses show up.
 
@@ -57,7 +57,8 @@ pub fn classify(method: &Method, path: &str) -> Option<Class> {
     match (method, path) {
         (&Method::GET, "/api/auth/login") => Some(Class::SignIn),
         (&Method::POST, "/api/auth/dev-login" | "/api/auth/dev-personas") => Some(Class::DevLogin),
-        (&Method::POST, "/api/media") => Some(Class::Upload),
+        // Feedback may carry a screenshot, which is decoded like an upload.
+        (&Method::POST, "/api/media" | "/api/feedback") => Some(Class::Upload),
         _ if is_write(method) => Some(Class::Write),
         _ => None,
     }
@@ -256,6 +257,14 @@ mod tests {
         );
         assert_eq!(classify(&Method::GET, "/api/auth/callback"), None);
         assert_eq!(classify(&Method::POST, "/api/media"), Some(Class::Upload));
+        assert_eq!(
+            classify(&Method::POST, "/api/feedback"),
+            Some(Class::Upload)
+        );
+        assert_eq!(
+            classify(&Method::POST, "/api/feedback/01/replies"),
+            Some(Class::Write)
+        );
         assert_eq!(
             classify(&Method::PATCH, "/api/people/assignments/x"),
             Some(Class::Write)

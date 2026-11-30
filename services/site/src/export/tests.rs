@@ -282,7 +282,7 @@ async fn an_export_opens_with_its_password_once_and_is_then_gone(db: PgPool) {
     assert_eq!(manifest["site"], "http://localhost:5173");
     assert_eq!(manifest["exportedBy"]["andrewId"], "tkanz");
     assert_eq!(manifest["options"]["includeMedia"], false);
-    assert_eq!(manifest["schemaVersion"]["version"], 1001);
+    assert_eq!(manifest["schemaVersion"]["version"], 1101);
     for listed in manifest["files"].as_array().unwrap() {
         let path = listed["path"].as_str().unwrap();
         let (_, content) = files.iter().find(|(name, _)| name == path).unwrap();

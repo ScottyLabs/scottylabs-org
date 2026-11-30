@@ -1,4 +1,4 @@
-//! "Needs attention": what the viewer should act on, each with one action, in the order the contract gives: approvals waiting for them, their own submissions sent back, announcements about to leave the ticker, pages with unpublished changes, projects missing a cover, summary or links, pages not published for 90 days, and for admins, the sections of the public site that are not live yet (`crate::launch`).
+//! "Needs attention": what the viewer should act on, each with one action, in the order the contract gives: approvals waiting for them, their own submissions sent back, announcements about to leave the ticker, pages with unpublished changes, projects missing a cover, summary or links, pages not published for 90 days, and for admins, the sections of the public site that are not live yet (`crate::launch`) and feedback nobody has looked at yet (`routes::feedback`).
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -33,6 +33,7 @@ enum Kind {
     ProjectIncomplete,
     StalePage,
     HiddenSections,
+    NewFeedback,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -52,7 +53,9 @@ struct Action {
 impl AttentionItem {
     fn new(kind: Kind, title: String, detail: String, action: Action, at: DateTime<Utc>) -> Self {
         let severity = match kind {
-            Kind::Approval | Kind::UnpublishedPage | Kind::HiddenSections => Severity::Info,
+            Kind::Approval | Kind::UnpublishedPage | Kind::HiddenSections | Kind::NewFeedback => {
+                Severity::Info
+            }
             Kind::SentBack | Kind::Expiring => Severity::Warning,
             Kind::ProjectIncomplete | Kind::StalePage => Severity::Neutral,
         };
@@ -86,7 +89,40 @@ pub async fn collect(
     items.extend(incomplete_projects(conn, scope, now).await?);
     items.extend(stale_pages(conn, scope, now, &changed_pages).await?);
     items.extend(hidden_sections(scope, now, live));
+    items.extend(new_feedback(conn, scope).await?);
     Ok(items)
+}
+
+// ---------------------------------------------------------------------------
+// Feedback nobody has looked at yet
+
+/// For admins, one item while any feedback is still New, pointing at the inbox filtered to those.
+async fn new_feedback(conn: &mut PgConnection, scope: &Scope) -> AppResult<Option<AttentionItem>> {
+    if !scope.triages_feedback {
+        return Ok(None);
+    }
+    let (count, newest): (i64, Option<DateTime<Utc>>) =
+        sqlx::query_as("SELECT count(*), max(created_at) FROM feedback_items WHERE status = 'new'")
+            .fetch_one(&mut *conn)
+            .await?;
+    let Some(newest) = newest.filter(|_| count > 0) else {
+        return Ok(None);
+    };
+    let title = if count == 1 {
+        "1 new piece of feedback".to_owned()
+    } else {
+        format!("{count} new pieces of feedback")
+    };
+    Ok(Some(AttentionItem::new(
+        Kind::NewFeedback,
+        title,
+        "Bug reports, feature requests and comments sent from the portal. Reply or set a status, so the sender knows what happens next.".into(),
+        Action {
+            label: "Review",
+            href: "/portal/feedback/?view=all&status=new".into(),
+        },
+        newest,
+    )))
 }
 
 // ---------------------------------------------------------------------------

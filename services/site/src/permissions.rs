@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::auth::{Assignment, Viewer};
 use crate::error::AppResult;
-use crate::models::{Committee, Role, TickerSource};
+use crate::models::{Committee, FeedbackStatus, Role, TickerSource};
 
 pub fn is_admin(viewer: &Viewer) -> bool {
     viewer.roles.iter().any(|a| a.role == Role::Admin)
@@ -258,6 +258,47 @@ pub fn can_export_content(viewer: &Viewer) -> bool {
 }
 
 // ---------------------------------------------------------------------------
+// Feedback sent from the portal (`routes::feedback`)
+
+/// Report a bug, request a feature or leave a comment, and follow what they sent: everyone signed in, with or without a role, since people waiting for a role use the portal too. Per-person limits in `routes::feedback` keep it from being flooded.
+pub fn can_send_feedback(_viewer: &Viewer) -> bool {
+    true
+}
+
+/// See everyone's feedback, who sent each item and when, reply to any and change its status: admins.
+pub fn can_triage_feedback(viewer: &Viewer) -> bool {
+    is_admin(viewer)
+}
+
+/// Open an item, its screenshot and its conversation: whoever sent it, and admins. An item whose sender was deleted is for admins only.
+pub fn can_view_feedback(viewer: &Viewer, author: Option<Uuid>) -> bool {
+    can_triage_feedback(viewer) || author == Some(viewer.user_id)
+}
+
+/// Reply in an item's conversation: whoever may open it, until its sender withdraws it.
+pub fn can_reply_to_feedback(
+    viewer: &Viewer,
+    author: Option<Uuid>,
+    status: FeedbackStatus,
+) -> bool {
+    status != FeedbackStatus::Withdrawn && can_view_feedback(viewer, author)
+}
+
+/// Mark an item New, Planned, In progress, Done or Won't do: admins, while its sender has not withdrawn it.
+pub fn can_change_feedback_status(viewer: &Viewer, status: FeedbackStatus) -> bool {
+    status != FeedbackStatus::Withdrawn && can_triage_feedback(viewer)
+}
+
+/// Withdraw an item: its sender, while it is still New, before anyone has acted on it.
+pub fn can_withdraw_feedback(
+    viewer: &Viewer,
+    author: Option<Uuid>,
+    status: FeedbackStatus,
+) -> bool {
+    status == FeedbackStatus::New && author == Some(viewer.user_id)
+}
+
+// ---------------------------------------------------------------------------
 // Checking again inside a write
 
 /// The viewer with their roles and lead projects read again inside the write's transaction, so a request that was already running when an admin removed a role cannot finish with it. The viewer's role rows stay share-locked until the transaction ends, so a removal waits for the write instead of racing it. Check the rules above against the result.
@@ -421,6 +462,73 @@ pub(crate) mod tests {
                 .collect(),
             lead_projects,
         }
+    }
+
+    #[test]
+    fn feedback_is_for_its_sender_and_admins() {
+        let member = viewer(&[], vec![]);
+        let lead = viewer(&[(Role::Lead, Some(Committee::Events), true)], vec![]);
+        let director = viewer(&[(Role::Director, Some(Committee::Tech), true)], vec![]);
+        let admin = viewer(&[(Role::Admin, None, true)], vec![]);
+        for v in [&member, &lead, &director, &admin] {
+            assert!(can_send_feedback(v));
+        }
+        assert!(can_triage_feedback(&admin));
+        for v in [&member, &lead, &director] {
+            assert!(!can_triage_feedback(v));
+        }
+
+        // Someone's own item, and someone else's.
+        let own = Some(lead.user_id);
+        let others = Some(member.user_id);
+        assert!(can_view_feedback(&lead, own));
+        assert!(!can_view_feedback(&lead, others));
+        assert!(!can_view_feedback(&director, own));
+        assert!(can_view_feedback(&admin, own));
+        // A deleted sender's item is for admins only.
+        assert!(!can_view_feedback(&lead, None));
+        assert!(can_view_feedback(&admin, None));
+
+        assert!(can_reply_to_feedback(&lead, own, FeedbackStatus::Done));
+        assert!(!can_reply_to_feedback(&lead, others, FeedbackStatus::New));
+        assert!(can_reply_to_feedback(
+            &admin,
+            others,
+            FeedbackStatus::Planned
+        ));
+        assert!(!can_reply_to_feedback(
+            &lead,
+            own,
+            FeedbackStatus::Withdrawn
+        ));
+        assert!(!can_reply_to_feedback(
+            &admin,
+            own,
+            FeedbackStatus::Withdrawn
+        ));
+
+        assert!(can_change_feedback_status(&admin, FeedbackStatus::New));
+        assert!(!can_change_feedback_status(
+            &admin,
+            FeedbackStatus::Withdrawn
+        ));
+        assert!(!can_change_feedback_status(&lead, FeedbackStatus::New));
+        assert!(!can_change_feedback_status(&director, FeedbackStatus::New));
+
+        // Only the sender withdraws, and only while it is new; admins too only their own.
+        assert!(can_withdraw_feedback(&lead, own, FeedbackStatus::New));
+        assert!(!can_withdraw_feedback(&lead, own, FeedbackStatus::Planned));
+        assert!(!can_withdraw_feedback(
+            &lead,
+            own,
+            FeedbackStatus::Withdrawn
+        ));
+        assert!(!can_withdraw_feedback(&admin, own, FeedbackStatus::New));
+        assert!(can_withdraw_feedback(
+            &admin,
+            Some(admin.user_id),
+            FeedbackStatus::New
+        ));
     }
 
     #[test]

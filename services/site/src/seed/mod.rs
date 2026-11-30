@@ -2,6 +2,7 @@
 //! See "Seed data" in docs/implementation/contract.md.
 
 mod committees;
+mod feedback;
 pub mod people;
 mod projects;
 mod ticker;
@@ -59,6 +60,9 @@ pub async fn run(db: &PgPool, config: &Config) -> anyhow::Result<()> {
     ticker::run(&mut tx, config)
         .await
         .context("seeding the ticker")?;
+    feedback::run(&mut tx, config)
+        .await
+        .context("seeding demo feedback")?;
 
     tx.commit().await?;
     Ok(())

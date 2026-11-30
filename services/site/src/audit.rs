@@ -24,6 +24,8 @@ pub mod subject {
     pub const PUBLIC_SECTION: &str = "public_section";
     /// A content export (`crate::export`); `subject_id` is its id.
     pub const CONTENT_EXPORT: &str = "content_export";
+    /// Feedback sent from the portal (`routes::feedback`); `subject_id` is the item's id.
+    pub const FEEDBACK: &str = "feedback";
 }
 
 /// Logged for review, but left out of Recent activity and the overview. Uploads and the cleanup's deletions: an editor adding a gallery would fill it (admins review uploads with `GET /api/media`). Sign-in events with no actor: anyone with an account, or a preview key, can repeat them as often as the rate limits allow, which would push every other entry out of the newest 50. Admin actions on sign-in (`auth.sessions_end`, `auth.link_reset`) and first links (`auth.link`) still show.
@@ -206,6 +208,7 @@ impl ActivityRow {
                 &self.subject_type,
                 self.subject_id.as_deref(),
                 self.committee,
+                self.actor_id,
             ),
             id: self.id,
             actor,
@@ -215,12 +218,13 @@ impl ActivityRow {
     }
 }
 
-/// [`href`], when the viewer may open that page. Everyone in the portal can open the ticker, committee pages (read only) and the overview; people and projects are narrower.
+/// [`href`], when the viewer may open that page. Everyone in the portal can open the ticker, committee pages (read only) and the overview; people and projects are narrower. Feedback opens for admins and for the person who acted (who sent or withdrew it), since entries about someone else's item show only to admins.
 fn href_for(
     viewer: &Viewer,
     subject_type: &str,
     subject_id: Option<&str>,
     committee: Option<Committee>,
+    actor: Option<Uuid>,
 ) -> Option<String> {
     let can_open = match subject_type {
         subject::PERSON => permissions::people_scope(viewer) != PeopleScope::None,
@@ -229,6 +233,10 @@ fn href_for(
             .is_some_and(|id| permissions::can_view_project(viewer, id)),
         subject::PUBLIC_SECTION => permissions::can_change_public_sections(viewer),
         subject::CONTENT_EXPORT => permissions::can_export_content(viewer),
+        subject::FEEDBACK => {
+            permissions::can_triage_feedback(viewer)
+                || (actor == Some(viewer.user_id) && permissions::can_send_feedback(viewer))
+        }
         _ => true,
     };
     can_open
@@ -255,6 +263,9 @@ pub fn href(
         subject::APPROVAL => Some("/portal/".into()),
         subject::PUBLIC_SECTION => Some("/portal/site/".into()),
         subject::CONTENT_EXPORT => Some("/portal/export/".into()),
+        subject::FEEDBACK => subject_id
+            .and_then(|id| Uuid::parse_str(id).ok())
+            .map(|id| format!("/portal/feedback/{id}/")),
         _ => None,
     }
 }
@@ -300,40 +311,80 @@ mod tests {
         );
         let director = viewer(&[(Role::Director, events, true)], vec![]);
 
-        assert_eq!(href_for(&lead, subject::PERSON, None, events), None);
+        assert_eq!(href_for(&lead, subject::PERSON, None, events, None), None);
         assert_eq!(
-            href_for(&director, subject::PERSON, None, events),
+            href_for(&director, subject::PERSON, None, events, None),
             Some("/portal/people/".into())
         );
         assert_eq!(
-            href_for(&lead, subject::PROJECT, Some(&nova), events),
+            href_for(&lead, subject::PROJECT, Some(&nova), events, None),
             Some(format!("/portal/projects/{nova}/"))
         );
         assert_eq!(
-            href_for(&lead, subject::PROJECT, Some(&other), events),
+            href_for(&lead, subject::PROJECT, Some(&other), events, None),
             None
         );
         assert_eq!(
-            href_for(&director, subject::PROJECT, Some(&other), events),
+            href_for(&director, subject::PROJECT, Some(&other), events, None),
             Some(format!("/portal/projects/{other}/"))
         );
         assert_eq!(
-            href_for(&lead, subject::COMMITTEE_PAGE, None, events),
+            href_for(&lead, subject::COMMITTEE_PAGE, None, events, None),
             Some("/portal/committees/events/".into())
         );
         assert_eq!(
-            href_for(&lead, subject::ANNOUNCEMENT, None, events),
+            href_for(&lead, subject::ANNOUNCEMENT, None, events, None),
             Some("/portal/ticker/".into())
         );
         // The Public site screen is for admins.
         let admin = viewer(&[(Role::Admin, None, true)], vec![]);
         assert_eq!(
-            href_for(&director, subject::PUBLIC_SECTION, Some("projects"), None),
+            href_for(
+                &director,
+                subject::PUBLIC_SECTION,
+                Some("projects"),
+                None,
+                None
+            ),
             None
         );
         assert_eq!(
-            href_for(&admin, subject::PUBLIC_SECTION, Some("projects"), None),
+            href_for(
+                &admin,
+                subject::PUBLIC_SECTION,
+                Some("projects"),
+                None,
+                None
+            ),
             Some("/portal/site/".into())
         );
+        // Feedback opens for admins, and for the person who sent or withdrew it.
+        let item = Uuid::now_v7().to_string();
+        let link = Some(format!("/portal/feedback/{item}/"));
+        assert_eq!(
+            href_for(&admin, subject::FEEDBACK, Some(&item), None, None),
+            link
+        );
+        assert_eq!(
+            href_for(
+                &lead,
+                subject::FEEDBACK,
+                Some(&item),
+                None,
+                Some(lead.user_id)
+            ),
+            link
+        );
+        assert_eq!(
+            href_for(
+                &lead,
+                subject::FEEDBACK,
+                Some(&item),
+                None,
+                Some(admin.user_id)
+            ),
+            None
+        );
+        assert_eq!(href(subject::FEEDBACK, Some("../x"), None), None);
     }
 }

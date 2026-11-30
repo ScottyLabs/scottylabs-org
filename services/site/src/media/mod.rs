@@ -109,11 +109,30 @@ impl MediaStore {
 
     /// Checks and re-encodes an upload off the async runtime, once a decode slot is free. Refuses at once with [`ProcessError::Busy`] when too many uploads are already waiting.
     pub async fn process(&self, bytes: Bytes) -> Result<Processed, ProcessError> {
+        self.admitted(bytes, process::process).await
+    }
+
+    /// [`MediaStore::process`] into one copy at most `max_width` wide, for images kept as records, such as screenshots sent with feedback. They share the decode slots with uploads.
+    pub async fn process_single(
+        &self,
+        bytes: Bytes,
+        max_width: u32,
+    ) -> Result<Processed, ProcessError> {
+        self.admitted(bytes, move |bytes| {
+            process::process_single(bytes, max_width)
+        })
+        .await
+    }
+
+    async fn admitted<F>(&self, bytes: Bytes, work: F) -> Result<Processed, ProcessError>
+    where
+        F: FnOnce(&[u8]) -> Result<Processed, ProcessError> + Send + 'static,
+    {
         let admitted = Arc::clone(&self.admitted)
             .try_acquire_owned()
             .map_err(|_| ProcessError::Busy)?;
         run_limited(&self.processing, move || {
-            let processed = process::process(&bytes);
+            let processed = work(&bytes);
             drop(admitted);
             processed
         })

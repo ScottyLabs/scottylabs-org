@@ -3,6 +3,7 @@
 //! - Sessions past their idle or absolute limit, and sign-in attempts more than an hour old.
 //! - Announcements that left the ticker more than 90 days ago (or would have, for submissions never approved), with their approvals.
 //! - Uploads that no draft, published version or open submission has used for seven days, with their files.
+//! - Feedback its sender withdrew more than 90 days ago, with its conversation and screenshot. Other feedback stays: it is the record of what was reported and what came of it.
 //! - Audit entries more than two years old, through the database's `expire_audit_log()`, the only way entries leave the log.
 //!
 //! Every step deletes only rows that match its rule when it runs, so a run that stops halfway or runs twice does no harm, and runs beside requests and other replicas safely: the quick steps run under a transaction-level advisory lock that a second replica skips, and each image is deleted under its own row lock. Logs carry counts, never names or ids.
@@ -30,6 +31,8 @@ const CLEANUP_LOCK: i64 = 724_640;
 pub const ANNOUNCEMENT_DAYS: i32 = 90;
 /// Uploads nothing uses are kept this long, in case an editor puts them back.
 pub const UNUSED_MEDIA_DAYS: i32 = 7;
+/// Withdrawn feedback is kept this long, in case its sender or an admin looks back at it.
+pub const WITHDRAWN_FEEDBACK_DAYS: i32 = 90;
 /// Sign-in attempts are good for ten minutes; they are kept an hour.
 const ATTEMPT_MINUTES: i32 = 60;
 /// Images deleted in one run at most, so a run stays short.
@@ -62,6 +65,8 @@ pub struct Report {
     pub media_unused: u64,
     pub media_used_again: u64,
     pub media_deleted: u64,
+    /// Withdrawn feedback deleted, with its conversation and screenshot.
+    pub feedback: u64,
     pub audit_entries: i64,
 }
 
@@ -88,6 +93,7 @@ pub fn spawn(state: AppState) {
                     media_unused = report.media_unused,
                     media_used_again = report.media_used_again,
                     media_deleted = report.media_deleted,
+                    feedback = report.feedback,
                     audit_entries = report.audit_entries,
                     "cleaned up data past its retention"
                 ),
@@ -142,6 +148,16 @@ pub async fn run(db: &PgPool, media: &MediaStore) -> AppResult<Option<Report>> {
         "DELETE FROM approvals WHERE subject_type = 'announcement' AND subject_id = ANY($1)",
     )
     .bind(&gone)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+
+    // The conversation and the screenshot go with the item (ON DELETE CASCADE).
+    report.feedback = sqlx::query(
+        "DELETE FROM feedback_items
+         WHERE status = 'withdrawn' AND withdrawn_at <= now() - make_interval(days => $1)",
+    )
+    .bind(WITHDRAWN_FEEDBACK_DAYS)
     .execute(&mut *tx)
     .await?
     .rows_affected();

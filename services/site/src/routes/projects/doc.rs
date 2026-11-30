@@ -6,7 +6,8 @@ use uuid::Uuid;
 
 use crate::error::{AppResult, Problems};
 use crate::models::{
-    Committee, ImageRef, MAX_ALT_LEN, check_https_url, check_line, check_video_url, text_enum,
+    Committee, ImageRef, MAX_ALT_LEN, check_https_url, check_line, check_video_url,
+    group_thousands, text_enum,
 };
 use crate::richtext;
 
@@ -293,19 +294,6 @@ fn clean_description(raw: &str, problems: &mut Problems) -> String {
         );
     }
     html
-}
-
-/// "4,000" for 4000.
-fn group_thousands(value: usize) -> String {
-    let digits = value.to_string();
-    let mut out = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
 }
 
 /// `None` for a missing or blank link; otherwise the checked link.
@@ -650,12 +638,5 @@ mod tests {
         assert!(!list.description && !list.links);
         let list = Checklist::of(&ProjectDoc::new("New".into(), Committee::Tech));
         assert!(!list.cover && !list.summary && !list.alt_text);
-    }
-
-    #[test]
-    fn thousands_are_grouped() {
-        assert_eq!(group_thousands(4000), "4,000");
-        assert_eq!(group_thousands(48), "48");
-        assert_eq!(group_thousands(1_234_567), "1,234,567");
     }
 }

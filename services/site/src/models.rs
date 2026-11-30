@@ -158,6 +158,52 @@ text_enum!(RoleSource {
     Portal => "portal",
 });
 
+text_enum!(
+    /// What someone sent from the portal's Feedback button (`routes::feedback`).
+    FeedbackKind {
+        Bug => "bug",
+        Feature => "feature",
+        Comment => "comment",
+    }
+);
+
+impl FeedbackKind {
+    /// "a bug report", for sentences such as "Withdrew a bug report".
+    pub fn noun(self) -> &'static str {
+        match self {
+            Self::Bug => "a bug report",
+            Self::Feature => "a feature request",
+            Self::Comment => "a comment",
+        }
+    }
+}
+
+text_enum!(
+    /// Where a piece of feedback stands. Admins choose among the first five; only its sender withdraws it, and only while it is new.
+    FeedbackStatus {
+        New => "new",
+        Planned => "planned",
+        InProgress => "in_progress",
+        Done => "done",
+        WontDo => "wont_do",
+        Withdrawn => "withdrawn",
+    }
+);
+
+impl FeedbackStatus {
+    /// As the portal shows it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::New => "New",
+            Self::Planned => "Planned",
+            Self::InProgress => "In progress",
+            Self::Done => "Done",
+            Self::WontDo => "Won\u{2019}t do",
+            Self::Withdrawn => "Withdrawn",
+        }
+    }
+}
+
 /// A person as other people see them.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -371,6 +417,54 @@ pub fn check_line(raw: &str, min: usize, max: usize, label: &str) -> Result<Stri
     Ok(value)
 }
 
+/// Trims and checks plain text that may run over several lines, such as a feedback description. Line breaks and tabs stay (Windows line endings and the Unicode line and paragraph separators become `\n`); everything else [`check_line`] refuses is refused here too, so the text holds no hidden characters or reversed runs. It is stored and shown as text, never as HTML.
+pub fn check_text(raw: &str, min: usize, max: usize, label: &str) -> Result<String, String> {
+    let value: String = raw
+        .replace("\r\n", "\n")
+        .chars()
+        .map(|c| match c {
+            '\r' | '\u{2028}' | '\u{2029}' => '\n',
+            c => c,
+        })
+        .collect();
+    let value = value.trim().to_owned();
+    if value
+        .chars()
+        .any(|c| c != '\n' && c != '\t' && is_hidden_control(c))
+    {
+        return Err(format!("Remove the special characters from {label}."));
+    }
+    let count = value.chars().count();
+    if count < min {
+        return Err(if min == 1 {
+            format!("Add {label}.")
+        } else {
+            format!("Write at least {min} characters for {label}.")
+        });
+    }
+    if count > max {
+        return Err(format!(
+            "Keep {label} to {} characters or fewer. It has {} now.",
+            group_thousands(max),
+            group_thousands(count)
+        ));
+    }
+    Ok(value)
+}
+
+/// "4,000" for 4000.
+pub fn group_thousands(value: usize) -> String {
+    let digits = value.to_string();
+    let mut out = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
 /// Stored text made to pass [`check_line`]: line breaks, tabs and the line and paragraph separators become spaces, the other characters it refuses are dropped, and the result is trimmed and cut to `max` characters.
 pub fn one_line(text: &str, max: usize) -> String {
     let spaced: String = text
@@ -417,6 +511,67 @@ pub fn without_direction_controls(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plain_text_keeps_its_lines_and_refuses_hidden_characters() {
+        assert_eq!(
+            check_text(
+                "  First line\r\nSecond\tline\rThird\u{2028}Fourth  ",
+                1,
+                100,
+                "the note"
+            ),
+            Ok("First line\nSecond\tline\nThird\nFourth".into())
+        );
+        assert_eq!(
+            check_text(" \n ", 1, 100, "the description"),
+            Err("Add the description.".into())
+        );
+        for hidden in [
+            "a\u{0}b",
+            "a\u{7}b",
+            "a\u{202E}b",
+            "a\u{200B}b",
+            "a\u{FEFF}b",
+        ] {
+            assert_eq!(
+                check_text(hidden, 1, 100, "the reply"),
+                Err("Remove the special characters from the reply.".into()),
+                "{hidden:?}"
+            );
+        }
+        assert_eq!(
+            check_text(&"\u{e9}".repeat(4001), 1, 4000, "the description"),
+            Err("Keep the description to 4,000 characters or fewer. It has 4,001 now.".into())
+        );
+        assert!(check_text(&"\u{1F600}".repeat(4000), 1, 4000, "the description").is_ok());
+        // Markup is only text.
+        assert_eq!(
+            check_text("<b>bold</b> & <script>", 1, 100, "the reply"),
+            Ok("<b>bold</b> & <script>".into())
+        );
+    }
+
+    #[test]
+    fn thousands_are_grouped() {
+        assert_eq!(group_thousands(4000), "4,000");
+        assert_eq!(group_thousands(48), "48");
+        assert_eq!(group_thousands(1_234_567), "1,234,567");
+    }
+
+    #[test]
+    fn feedback_kinds_and_statuses_read_as_people_say_them() {
+        assert_eq!(FeedbackKind::Bug.noun(), "a bug report");
+        assert_eq!(
+            FeedbackStatus::from_slug("in_progress"),
+            Some(FeedbackStatus::InProgress)
+        );
+        assert_eq!(FeedbackStatus::WontDo.label(), "Won\u{2019}t do");
+        assert_eq!(
+            serde_json::to_string(&FeedbackStatus::WontDo).unwrap(),
+            "\"wont_do\""
+        );
+    }
 
     #[test]
     fn stored_descriptions_are_made_readable_instead_of_dropped() {
