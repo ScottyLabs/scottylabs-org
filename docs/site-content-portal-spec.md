@@ -118,6 +118,8 @@ These started as assumptions in the first draft. Thomas confirmed all six.
 | Approve or send back a submission | any | own committee's leads | no | no |
 | Appoint or remove a lead | any committee | own committee | no | no |
 | Appoint or remove a Director or admin | yes | no | no | no |
+| Send feedback and follow their own (section 9.8) | yes | yes | yes | yes |
+| Triage everyone's feedback | yes | no | no | no |
 
 ### Where roles come from
 
@@ -580,6 +582,23 @@ Added 2026-11-28 (section 8.6).
 | PS-2 | "Make live" and "Hide" ask first and say what visitors will see; a toast confirms. Every change is in the activity log with the state before and after |
 | PS-3 | While a section is hidden, the admin's overview lists it under "Needs attention" |
 
+### 9.8 Feedback
+
+Added 2026-11-30. Contract: "Feedback" and Changes, "2026-11-30, in-portal feedback".
+
+| ID | Requirement |
+| -- | -- |
+| FB-1 | Every portal screen, the no-access screen included, has a Feedback button: in the top bar on wide screens and in the phone header, without a sixth section (O-1). The account menu links to My feedback, or the inbox for admins |
+| FB-2 | The button opens a dialog (a bottom sheet on phones) with three choices: Report a bug, Request a feature, Leave a comment. Then a one-line title (up to 120 characters) and a plain text description (up to 4,000) with counters, and for bugs an optional screenshot pasted, dropped or chosen (PNG, JPEG or WebP, up to 5 MB) |
+| FB-3 | The dialog shows what is sent with it (the page's path, never its query string; browser and system; screen and window size; the site build), and each can be unticked |
+| FB-4 | Sending confirms with a toast that links to the item. Closing the dialog keeps the draft for the same person in that tab |
+| FB-5 | Anyone signed in, with or without a role, can send feedback. My feedback lists their own items, newest first, with kind, status and last activity; each item shows what was sent and attached, the screenshot, status changes and replies, and takes replies |
+| FB-6 | The sender can withdraw an item while it is New. Withdrawn items take no replies and are deleted after 90 days |
+| FB-7 | Admins see everyone's feedback on the same screen (Mine and All, filters by kind and status, a count of new items), see who sent each item and when, reply, and set the status: New, Planned, In progress, Done or Won't do. Status changes appear in the conversation. Directors and leads see only their own |
+| FB-8 | Screenshots are cleaned like uploads (metadata removed, re-encoded) but kept privately: never on the public site, shown only to the sender and admins, and never cached |
+| FB-9 | While any feedback is New, the admin's overview lists it under "Needs attention" |
+| FB-10 | Sending, status changes and withdrawing are in the activity log without the text. Each person may send 10 items and 60 replies an hour and attach 20 screenshots a day |
+
 ## 10. User flows
 
 Each flow lists the happy path, then the exceptions the build must handle.
@@ -677,6 +696,13 @@ Exceptions: the person already has a role in another committee: shown with a mes
 1. Account menu, then "Sign out".
 1. The session ends and the sign-in page is shown.
 
+### F13. Someone reports a bug, an admin answers
+
+1. On any portal screen, "Feedback", then "Report a bug".
+1. They write a title and what happened, paste a screenshot, check what is sent with it, and choose "Send report". A toast says "Thanks, we got it. You can follow it in My feedback." with View.
+1. An admin sees "1 new piece of feedback" on the overview, opens the inbox, reads the report with who sent it and the screenshot, replies, and marks it Planned.
+1. The sender opens My feedback and sees the status and the reply in the conversation. When it is fixed, the admin marks it Done.
+
 ## 11. API
 
 All paths are under `https://scottylabs.org`. Authenticated routes use the session cookie and require a CSRF token on writes. Errors return JSON with `code` and `message`.
@@ -727,6 +753,9 @@ This section summarizes the routes. `docs/implementation/contract.md` is the aut
 | GET `/api/activity` | By scope |
 | GET `/api/site/sections` | Any role |
 | PUT `/api/site/sections/:section` | Admin |
+| GET, POST `/api/feedback`; GET `/api/feedback/:id`, `/screenshot`; POST `/api/feedback/:id/replies` | Anyone signed in, for their own feedback; admins for everyone's (`view=all`) |
+| POST `/api/feedback/:id/withdraw` | The sender, while it is New |
+| PUT `/api/feedback/:id/status` | Admin |
 
 Authorization is enforced in the service on every route. The interface hiding a button is never the only check.
 
@@ -749,6 +778,7 @@ Authorization is enforced in the service on every route. The interface hiding a 
 | Alt text | Required for every image on committee pages and for project covers |
 | Rich text | Bold, italic, links, bulleted and numbered lists. Everything else is removed on save |
 | Video | YouTube or Vimeo URLs only |
+| Feedback | Title 1 to 120 characters on one line; description and replies 1 to 4,000 characters of plain text; one screenshot for bug reports, PNG, JPEG or WebP, at most 5 MB, kept at most 1,920 px wide; 10 items and 60 replies per person an hour, 20 screenshots a day; withdrawn items deleted after 90 days |
 
 ## 13. Quality requirements
 
@@ -866,7 +896,7 @@ Ticker first: it is small, visible, and proves sign-in and publishing end to end
 | Unit | Validation rules in section 12, permission checks for every role and action in the matrix, expiry logic, block width rules, rich text sanitizing |
 | API | Every route with each role, including forbidden cases. Approval state transitions |
 | Component | Ticker (loop, pause, reduced motion, list), project card, block renderer at every width, composer forms |
-| End to end | Flows F1 to F12 against a preview deployment with the dev Keycloak client |
+| End to end | Flows F1 to F13 against a preview deployment with the dev Keycloak client |
 | Accessibility | Automated checks in CI plus a manual keyboard and screen reader pass on the ticker, the composers and the page editor |
 | Visual | Screenshots of public pages at 390, 768 and 1440 px compared with the Figma frames |
 

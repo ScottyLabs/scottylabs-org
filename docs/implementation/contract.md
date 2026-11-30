@@ -192,7 +192,7 @@ Authenticated endpoints send no CORS headers. Public `GET /api/public/*` endpoin
 `src/auth/extract.rs` provides two extractors:
 
 - `Viewer`: the signed-in user with their role assignments and permissions. Rejects with 401 when there is no valid session.
-- `PortalViewer`: a `Viewer` that has at least one role. Rejects with 403 otherwise. Use this on every portal endpoint except `/api/me`.
+- `PortalViewer`: a `Viewer` that has at least one role. Rejects with 403 otherwise. Use this on every portal endpoint except `/api/me` and `/api/feedback*`, which are for everyone signed in (see "Feedback").
 
 `src/permissions.rs` is the single place for these rules:
 
@@ -214,6 +214,9 @@ Authenticated endpoints send no CORS headers. Public `GET /api/public/*` endpoin
 | See public sections that are not live yet, on the public pages | yes | yes | yes |
 | Make a public section live or hide it | yes | no | no |
 | Download a content export (`permissions::can_export_content`); each export only by the admin who started it | yes | no | no |
+| Send feedback, and open, reply to and follow one's own (`can_send_feedback`, `can_view_feedback`, `can_reply_to_feedback`); members without a role too | yes | yes | yes |
+| Withdraw one's own feedback while it is new (`can_withdraw_feedback`) | yes | yes | yes |
+| See everyone's feedback and who sent it, reply to any, change its status (`can_triage_feedback`, `can_change_feedback_status`) | yes | no | no |
 
 Extra rules:
 
@@ -331,6 +334,26 @@ An encrypted copy of the site's content for admins, built in the background and 
 
 Audit (`audit::subject::CONTENT_EXPORT`, `subject_id` the export id, no committee; Recent activity links admins to `/portal/export/`): `export.started` (actor, details `{ "options" }`), `export.downloaded` (actor, `{ "options", "bytes" }`), `export.failed` (no actor, `{ "options", "reason" }`) and `export.expired` (no actor, `{ "options", "bytes", "why" }`). No entry, log line or error holds the password.
 
+The export also carries the feedback sent from the portal: `data/feedback.json`, `data/feedback-entries.json` and, with images, the screenshots under `media/feedback/` (see Changes, "2026-11-30, in-portal feedback").
+
+### Feedback
+
+Bug reports, feature requests and comments sent from the portal's Feedback button, the conversation about each, and the admins' inbox (`src/routes/feedback.rs` and `routes/feedback/`; web `src/lib/portal/feedback.ts`, `src/lib/portal/feedback/`, `src/routes/portal/feedback/`). Every route takes a `Viewer`, not a `PortalViewer`: people without a role send feedback too. Rules are in Changes, "2026-11-30, in-portal feedback".
+
+| Method and path | Who |
+| -- | -- |
+| GET `/api/feedback?view=mine\|all&kind=&status=&before=` | everyone signed in. `FeedbackListResponse`: the viewer's own items, or with `view=all` everyone's (admins; `403` for others), newest first by when each was sent, 50 at a time (`nextBefore` is the `before` for the next page, as on the ticker's expired tab). `kind` is `bug`, `feature` or `comment`, `status` one of the six; anything else answers `422` at that field. `newCount` (admins only, else null) counts everyone's items that are still `new` |
+| POST `/api/feedback` | everyone signed in, with CSRF. A multipart form: `item`, JSON `FeedbackInput` `{ kind, title, description, context }` (at most 64 KB), and for `bug` only an optional `screenshot` file. `201` with `FeedbackItemResponse`. `422` with fields `kind`, `title`, `description`, `screenshot` and `context.<key>`; `413` and `415` for a screenshot as for uploads; `429` with `Retry-After` past the person's limits |
+| GET `/api/feedback/:id` | its sender and admins; `404` for anyone else, the same as for an id that does not exist. `FeedbackItemResponse`: the item, its `context`, its `screenshot` (`url`, `width`, `height`) or null, its `entries` (replies and changes of status, oldest first, each with `bySender`) and `canReply`, `canWithdraw`, `canChangeStatus` |
+| POST `/api/feedback/:id/replies` | its sender and admins, with CSRF, while it is not withdrawn (`409` once it is). Body `{ "body" }`, plain text, 1 to 4,000 characters. `201` with the item |
+| PUT `/api/feedback/:id/status` | admins, with CSRF. Body `{ "status" }`: `new`, `planned`, `in_progress`, `done` or `wont_do` (`422` for `withdrawn`); `409` once its sender withdrew it. The same status again changes nothing. `200` with the item |
+| POST `/api/feedback/:id/withdraw` | its sender, with CSRF, while it is `new` (`409` after; `403` for an admin who did not send it). `200` with the item |
+| GET `/api/feedback/:id/screenshot` | its sender and admins (`404` otherwise). The image (`image/jpeg` or `image/png`) with `Content-Length`, `Cache-Control: private, no-store`, `Content-Disposition: inline` and `Cross-Origin-Resource-Policy: same-origin` |
+
+Text is plain: titles follow the one-line rules (`models::check_line`, 1 to 120 characters), descriptions and replies `models::check_text` (1 to 4,000 characters, line breaks and tabs kept, the hidden and direction characters one-line fields refuse refused). Nothing is ever HTML: the web shows it as text with its line breaks (`white-space: pre-wrap`).
+
+Audit (`audit::subject::FEEDBACK`, `subject_id` the item id, no committee; Recent activity links admins and the person who acted to `/portal/feedback/<id>/`): `feedback.create` ("Reported a bug", "Requested a feature", "Left a comment"; details `{ "after": { "kind", "status", "screenshot", "attached" } }`, the names of what was attached, never a title, description or value), `feedback.status` ("Marked a bug report as Planned"; `{ "before": { "kind", "status" }, "after": ... }`) and `feedback.withdraw` ("Withdrew a feature request"). Replies are kept in the item's conversation with their author and time and are not repeated in the audit log.
+
 ### Approvals
 
 | Method and path | Who |
@@ -361,7 +384,7 @@ Approving calls `announcements::apply_approval` or `projects::apply_approval` in
 | GET `/api/overview` | portal, scoped to the viewer |
 | GET `/api/activity?limit=` | portal, scoped: admins see all; others see their own actions, every entry for committees they direct, and entries for committees they only lead in that name nothing they cannot open (see Changes, 2026-11-25) |
 
-Attention items, in this order: approvals waiting for the viewer; the viewer's own sent back items; announcements the viewer can manage that expire within 3 days; committee pages they can edit with unpublished changes; projects they can edit missing a cover, summary or links; pages they can edit not published for 90 days; for admins, one item while any public section is not live (`hidden_sections`, Review `/portal/site/`).
+Attention items, in this order: approvals waiting for the viewer; the viewer's own sent back items; announcements the viewer can manage that expire within 3 days; committee pages they can edit with unpublished changes; projects they can edit missing a cover, summary or links; pages they can edit not published for 90 days; for admins, one item while any public section is not live (`hidden_sections`, Review `/portal/site/`); for admins, one item while any feedback is still new (`new_feedback`, "3 new pieces of feedback", Review `/portal/feedback/?view=all&status=new`).
 
 ## Static serving
 
@@ -389,9 +412,11 @@ Headers on every response: `X-Content-Type-Options: nosniff`, `Referrer-Policy: 
 
 - Database connections: anonymous work (`/api/public/*` and the `/projects/<slug>/` shells) holds at most half the pool at once (`AppState::public_slots`) and waits at most 2 seconds for its turn, then answers 503 (public endpoints send their last good copy), so the health check and the portal keep the other half.
 
+- Feedback, per person, counted in the database under a per-person lock (`routes::feedback`): 10 items in any hour, 60 replies in any hour, and 20 screenshots in any 24 hours; past one, `429 rate_limited` with `Retry-After` and a sentence that says when to try again. `POST /api/feedback` counts against the per-IP upload limit and takes a 6 MB body; the other feedback writes count as writes.
+
 - Content exports: one building at a time per admin and two across the service, five started per admin in any hour, 30 minutes to build, and 15 minutes to download a finished one. Built in the background, so no request waits for one; the download is streamed from the file. See "Content export".
 
-- Per IP: starting a sign-in 60 a minute (a campus network often shares one address), dev sign-in and its persona list 20 a minute, writes 120 a minute, uploads 30 a minute. A refused `GET /api/auth/login` redirects to `/portal/sign-in/?error=rate_limited` instead of answering JSON. When the service listens on a loopback address only, a loopback peer is kennel's proxy and the client is `CF-Connecting-IP`, then the right-most `X-Forwarded-For`; listening on every interface, and from any other peer, those headers are ignored.
+- Per IP: starting a sign-in 60 a minute (a campus network often shares one address), dev sign-in and its persona list 20 a minute, writes 120 a minute, uploads (and `POST /api/feedback`, which may carry a screenshot) 30 a minute. A refused `GET /api/auth/login` redirects to `/portal/sign-in/?error=rate_limited` instead of answering JSON. When the service listens on a loopback address only, a loopback peer is kennel's proxy and the client is `CF-Connecting-IP`, then the right-most `X-Forwarded-For`; listening on every interface, and from any other peer, those headers are ignored.
 
 ## Ownership of files
 
@@ -409,10 +434,34 @@ Each area keeps the files below; change another area's files only together with 
 | Sign-in and governance | `auth/`, `routes/auth.rs`, `routes/auth/`, `routes/people/governance*`, `seed/people.rs`, `migrations/05*` and `07*`, `.gitleaks.toml`, `docs/implementation/sign-in-recovery.md` |
 | Launch switches | `launch.rs`, `routes/site.rs` and `routes/site/`, migrations `10*`; web: `src/lib/site/sections.ts`, `src/lib/site/PreviewBanner.svelte`, the launch rules at the end of `src/app.css`, `src/routes/(site)/{projects,committees}/+layout.ts`, `src/lib/portal/public-site.ts`, `src/routes/portal/site/` |
 | Content export | `export/`, `routes/export.rs`; web: `src/lib/portal/content-export.ts`, `src/routes/portal/export/` |
+| Feedback | `routes/feedback.rs` and `routes/feedback/`, `seed/feedback.rs`, migrations `11*`; web: `src/lib/portal/feedback.ts`, `src/lib/portal/feedback/`, `src/routes/portal/feedback/`. The Feedback buttons in `src/lib/portal/shell/`, the dialog in `src/routes/portal/+layout.svelte` and the Feedback entries in the full-screen editors (`src/lib/committees/editor/{TopBar,MobileEditor}.svelte`, `src/routes/portal/projects/[id]/+page.svelte`, `src/lib/ticker/portal/ComposerHeading.svelte`) are shared with their areas |
 
 ## Changes
 
 Record changes to this contract here, newest first, with the reason.
+
+### 2026-11-30, in-portal feedback
+
+People report bugs, request features and leave comments from inside the portal, follow what happens to each in My feedback, and admins triage everything in an inbox on the same screen. Migration `1101_feedback.sql` (additive). Code: `src/routes/feedback.rs` (routes, limits, screenshots), `routes/feedback/model.rs` (the rules), `seed/feedback.rs`; web `src/lib/portal/feedback.ts` (rules and words), `src/lib/portal/feedback/` (the dialog, its context store and `KindLabel`), `src/routes/portal/feedback/` (the list and each item). Where an earlier statement in this file says otherwise, this entry wins.
+
+- **Who.** Everyone signed in, with or without a role, may send feedback and follow their own: the Feedback button is on every portal screen, including the no-access screen, and `/portal/feedback/` and below are open to people without a role (`isOpenToEveryone` in `src/lib/portal/access.ts`; the other sections stay greyed out for them). Each item is open to its sender and to admins (`permissions::can_view_feedback`); anyone else, directors and leads included, gets `404`. Admins see everyone's with who sent it (name and Andrew ID) and when, reply to any and set its status (`can_triage_feedback`, `can_change_feedback_status`). The sender may withdraw it while it is `new` (`can_withdraw_feedback`); withdrawn is final, so it takes no replies and no status change. Every rule is in `crate::permissions` and unit tested there.
+- **Storage.** `feedback_items` (kind, status, title, description, `context` as JSON, sender, `created_at`, `last_activity_at`, `withdrawn_at`), `feedback_entries` (the conversation: `reply` with a body, or `status` with `status_from` and `status_to`, each with its author and time) and `feedback_screenshots` (one per item: content type, size and the bytes). Text lengths are checked by the service in characters; the table checks count bytes, generously, so they hold in any database encoding.
+- **What is attached.** The dialog shows what will be sent with the item and lets the sender untick each group: the page they were on (`location.pathname` only; the service also cuts anything after `?` or `#` and refuses anything that is not a path on this site), their browser and system (worked out in the browser from the user agent, such as "Chrome 142" and "macOS"), the screen and window size, and the site build (SvelteKit's `version`, its build time). The service checks each as a short one-line value; one it cannot read is refused at `context.<key>` with "Untick it and send again".
+- **Screenshots** (bug reports only, at most 5 MB, PNG, JPEG or WebP by their bytes): pasted from the clipboard anywhere in the dialog (text pasted into a text field stays text), dropped, or chosen. They go through the upload pipeline (`media::process::process_single`, sharing the upload decode slots and limits): decoded with its limits, metadata dropped, re-encoded into one copy at most 1,920 pixels wide (JPEG, or PNG with transparency), and refused with `413` above 8 MB once re-encoded. They are kept in `feedback_screenshots`, never in `media`, never under `/media/`, and served only by `GET /api/feedback/:id/screenshot` to the sender and admins, `private, no-store`. The browser shows a preview from a `blob:` URL before sending, which `img-src` already allows; no policy changed.
+- **Limits** (see "Limits on requests"): 10 items and 60 replies per person in any hour, 20 screenshots in any 24 hours, checked before an image is decoded and again under a per-person lock inside the write.
+- **Audit and activity** (see "Feedback"): sending, status changes and withdrawing are audited with sentences and the names of what changed, never the text. Recent activity shows the entries to admins and to the person who acted, linking to the item. Feedback writes do not clear the last good public answers (`last_good::changes_public_content`).
+- **Overview.** Admins get one "Needs attention" item, last in the list, while any feedback is new: "3 new pieces of feedback", with Review going to the inbox filtered to new items (`AttentionItem.kind` `new_feedback`).
+- **Deleted people.** As for announcements and approvals, deleting a user keeps their feedback and replies for the team with no sender (`ON DELETE SET NULL`); the portal shows "Someone who has left", and only admins can then open the item. Their audit entries keep no actor, as before.
+- **Retention.** `src/retention.rs` deletes feedback its sender withdrew more than 90 days ago, with its conversation and screenshot. Decision: everything else stays. Open and closed items are the record of what was reported and what came of it, and a fixed period would delete a bug someone is still waiting on; admins can export them (below).
+- **Content export.** `data/feedback.json` (each item with its description, `context`, `authorId`, times and `screenshot`: content type, size, bytes, `file` and `inArchive`) and `data/feedback-entries.json` (the conversation, with `itemId`). With images, the screenshots are in the archive under `media/feedback/<item id>.<jpg|png>` and count in `mediaBytes` and the estimate; `ExportCounts` gains `feedback`, `feedbackEntries` and `feedbackScreenshotFiles`, and `mediaFiles` counts uploads only. The README lists them, describes both files and says where the screenshots are. The Content export screen lists the feedback and counts the screenshots with the images.
+- **Portal.**
+  - The Feedback button sits in the top bar before View site, and in the phone header beside the account menu; the account menu also has My feedback (Feedback inbox for admins). The top bar keeps the five sections of spec O-1. Screens that cover the portal's bars carry it themselves: the committee page editor ("Send feedback about the portal" in More page actions, and an icon button in its phone bar), the project editor (in More actions) and, on phones, the announcement composer's app bar.
+  - The dialog (a bottom sheet below 600 px) asks "What would you like to send?" with three cards (Report a bug, Request a feature, Leave a comment, as radio buttons), then a title (one line, 120 characters, with a counter; Enter moves to the description) and a description (4,000 characters, with a counter, labelled for the kind), the screenshot for bugs, and "Sent with it" with a checkbox for each group. Send says what it sends ("Send report"); a toast then says "Thanks, we got it. You can follow it in My feedback." with View, which opens the item. Closing the dialog keeps the draft: in memory, and in the tab for its writer only (`keepChanges` under `feedback:draft`, cleared at sign-out like other kept work); reopening says "We kept what you started earlier." with Start over. The screenshot is kept in memory only.
+  - My feedback (`/portal/feedback/`) lists the person's items newest first with kind, status, replies and last activity, 50 at a time with Show more. Admins get Mine and All ("All, 3 new"), and kind and status filters, kept in the address; All adds who sent each item.
+  - Each item (`/portal/feedback/<id>/`) shows what was sent as text with its line breaks, the screenshot (with a link to open it full size), the conversation with status changes as lines ("Thomas Kanz marked it Planned") and replies from anyone but the sender marked "Portal team", a reply box, and Details: the status with what it means, the kind, who sent it with their Andrew ID, when, and what was attached. Admins change the status from a menu, confirmed by a toast; the sender withdraws from Details after a confirmation. Coming back to the tab loads replies written meanwhile.
+- **Types.** `FeedbackKind`, `FeedbackStatus`, `FeedbackSize`, `FeedbackContext`, `FeedbackInput`, `FeedbackSummary`, `FeedbackListResponse`, `FeedbackEntry`, `FeedbackItem`, `FeedbackItemResponse`, `FeedbackReplyInput`, `FeedbackStatusInput`; `AttentionItem.kind` `new_feedback`; `ExportCounts.feedback`, `feedbackEntries` and `feedbackScreenshotFiles`.
+- **Demo content.** With `SEED_DEMO_CONTENT=1` only (never in production), once per database (`seed_markers` `feedback`): Sara's bug report about the ticker preview on phones, planned and answered by Thomas, and Evan's new feature request for scheduled announcements.
+- **Tests.** `routes/feedback/tests.rs` (who sends, opens, replies, triages and withdraws; field rules; the three limits; paging; the overview item and activity links; screenshots cleaned, kept out of `media` and served privately), `routes/feedback/model.rs`, `permissions.rs`, `models.rs` (`check_text`), `media/process.rs` (one copy), `audit.rs`, `last_good.rs`, `ratelimit.rs`, `retention/tests.rs` (withdrawn items after 90 days, deleted senders), `seed/feedback.rs` and `export/tests.rs` (both files and the screenshots); `tests/feedback.test.ts`, and additions to `tests/portal.test.ts` and `tests/content-export.test.ts` in `sites/web`.
 
 ### 2026-11-29, encrypted content export
 
