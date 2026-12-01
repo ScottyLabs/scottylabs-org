@@ -25,7 +25,7 @@
       ];
 
       perSystem =
-        { helpers, ... }:
+        { helpers, pkgs, ... }:
         let
           # The public site and the portal are one SvelteKit build. The site service serves it, so pages, the portal and the API share an origin.
           web = helpers.buildDenoTask {
@@ -77,11 +77,16 @@
               web.run = "cd sites/web && exec deno task dev --port 5173 --strictPort";
             };
 
-            shell.env = {
-              SITE_BIND_ADDR = "127.0.0.1:8080";
-              # Lets you sign in as a seeded person without Keycloak. The service refuses it unless APP_URL is a localhost address.
-              PORTAL_DEV_LOGIN = "1";
-              SEED_DEMO_CONTENT = "1";
+            shell = {
+              env = {
+                SITE_BIND_ADDR = "127.0.0.1:8080";
+                # Lets you sign in as a seeded person without Keycloak. The service refuses it unless APP_URL is a localhost address.
+                PORTAL_DEV_LOGIN = "1";
+                SEED_DEMO_CONTENT = "1";
+              };
+              packages = [ pkgs.zensical ];
+              # Serves the docs at http://localhost:8000 and reloads as you edit.
+              scripts.docs = "cd sites/docs && zensical serve";
             };
           };
 
@@ -104,6 +109,11 @@
             };
             customDomain = "scottylabs.org";
             env.STATIC_DIR = "${web}";
+          };
+
+          sites.docs.package = helpers.buildZensical {
+            src = ./sites/docs;
+            name = "scottylabs-org-docs";
           };
         };
     };
