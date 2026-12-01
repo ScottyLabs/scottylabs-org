@@ -66,11 +66,10 @@ fn sign_in_errors_map_to_the_sign_in_page_codes() {
         "unavailable"
     );
     let not_andrew = SignInError::NotAndrewId {
-        reason: "email_not_andrew_id",
-        claimed: Some("tkanz".into()),
+        reason: "username_not_an_andrew_id",
     };
     assert_eq!(not_andrew.code(), "no_andrew_id");
-    assert_eq!(not_andrew.reason(), "email_not_andrew_id");
+    assert_eq!(not_andrew.reason(), "username_not_an_andrew_id");
     let linked = SignInError::LinkedElsewhere {
         andrew_id: "tkanz".into(),
     };
@@ -157,74 +156,38 @@ fn refusal(result: Result<String, SignInError>) -> &'static str {
 }
 
 #[test]
-fn usernames_count_as_andrew_ids_only_with_a_matching_cmu_email() {
-    let ok = |username, email, verified| {
-        andrew_id_of(
-            &claims(Some(username), Some(email), verified, json!({})),
-            None,
-        )
+fn the_username_is_the_andrew_id_whatever_the_email() {
+    let id = |username, email, verified| {
+        andrew_id_of(&claims(username, email, verified, json!({})), None)
     };
     assert_eq!(
-        ok("tkanz", "tkanz@andrew.cmu.edu", Some(true)).unwrap(),
+        id(Some("tkanz"), Some("tkanz@andrew.cmu.edu"), Some(true)).unwrap(),
         "tkanz"
     );
-    assert_eq!(ok("tkanz", "tkanz@cmu.edu", None).unwrap(), "tkanz");
-    // Case does not matter, on either side.
-    assert_eq!(
-        ok("TKanz", "TKANZ@Andrew.CMU.edu", Some(true)).unwrap(),
-        "tkanz"
-    );
-
-    for (username, email) in [
-        ("tkanz", "someone@andrew.cmu.edu"),
-        ("tkanz", "tkanz@gmail.com"),
-        ("tkanz", "tkanz@andrew.cmu.edu.evil.example"),
-        ("tkanz", "tkanz@scottylabs.org"),
-        ("tkanz", "tkanz@alumni.cmu.edu"),
-        ("tkanz", "xtkanz@andrew.cmu.edu"),
-        ("tkanz", "tkanz+x@andrew.cmu.edu"),
+    // Case and surrounding spaces do not matter.
+    assert_eq!(id(Some(" TKanz "), None, None).unwrap(), "tkanz");
+    // The email is the person's preferred address in CMU's directory, so it need not contain the Andrew ID, and Keycloak does not always mark it verified.
+    for (email, verified) in [
+        (Some("thomas.kanz@alumni.cmu.edu"), Some(true)),
+        (Some("tk@cs.cmu.edu"), Some(false)),
+        (Some("someone@gmail.com"), None),
+        (None, None),
     ] {
         assert_eq!(
-            refusal(ok(username, email, Some(true))),
-            "email_not_andrew_id",
-            "{username} {email}"
+            id(Some("tkanz"), email, verified).unwrap(),
+            "tkanz",
+            "{email:?} {verified:?}"
         );
     }
-    assert_eq!(
-        refusal(ok("tkanz", "tkanz@andrew.cmu.edu", Some(false))),
-        "email_not_verified"
-    );
-    assert_eq!(
-        refusal(andrew_id_of(
-            &claims(Some("tkanz"), None, Some(true), json!({})),
-            None
-        )),
-        "no_email"
-    );
-    assert_eq!(
-        refusal(andrew_id_of(
-            &claims(None, Some("tkanz@andrew.cmu.edu"), Some(true), json!({})),
-            None
-        )),
-        "username_not_an_andrew_id"
-    );
-    assert_eq!(
-        refusal(andrew_id_of(
-            &claims(
-                Some("tkanz@andrew.cmu.edu"),
-                Some("tkanz@andrew.cmu.edu"),
-                Some(true),
-                json!({})
-            ),
-            None
-        )),
-        "username_not_an_andrew_id"
-    );
-    // The refusal names the Andrew ID the account claimed, for the audit log.
-    let Err(SignInError::NotAndrewId { claimed, .. }) = ok("tkanz", "x@cmu.edu", None) else {
-        panic!("expected a refusal");
-    };
-    assert_eq!(claimed.as_deref(), Some("tkanz"));
+
+    // No username, or one that is not shaped like an Andrew ID, is refused.
+    for username in [None, Some(""), Some("tkanz@andrew.cmu.edu"), Some("t kanz")] {
+        assert_eq!(
+            refusal(id(username, Some("tkanz@andrew.cmu.edu"), Some(true))),
+            "username_not_an_andrew_id",
+            "{username:?}"
+        );
+    }
 }
 
 #[test]

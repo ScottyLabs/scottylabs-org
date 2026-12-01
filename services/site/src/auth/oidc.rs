@@ -47,8 +47,6 @@ const MAX_STATE_LEN: usize = 4096;
 const MAX_LOGGED_CHARS: usize = 200;
 /// Keycloak signs ID tokens with RS256. Accepting only that refuses tokens signed with the client secret (HS256), which discovery also lists.
 const ID_TOKEN_ALGORITHM: CoreJwsSigningAlgorithm = CoreJwsSigningAlgorithm::RsaSsaPkcs1V15Sha256;
-/// The domains of CMU email addresses whose local part is the Andrew ID.
-const CMU_EMAIL_DOMAINS: [&str; 2] = ["andrew.cmu.edu", "cmu.edu"];
 
 /// How long Keycloak gets to answer, and how long a failed discovery is remembered.
 #[derive(Clone, Copy, Debug)]
@@ -235,10 +233,9 @@ pub enum SignInError {
     },
     /// Keycloak did not answer in time, or answered with a server error.
     Unavailable(anyhow::Error),
-    /// The account could not be tied to a CMU Andrew ID, so nothing was linked or created. `reason` is a short code; `claimed` is the Andrew ID the account named, when it named one.
+    /// The account named no CMU Andrew ID, so nothing was linked or created. `reason` is a short code.
     NotAndrewId {
         reason: &'static str,
-        claimed: Option<String>,
     },
     /// The Andrew ID belongs to a person already linked to another Keycloak account. An admin can reset the link (docs/implementation/sign-in-recovery.md).
     LinkedElsewhere {
@@ -298,10 +295,9 @@ impl SignInError {
             Self::Unavailable(cause) => {
                 tracing::warn!(error = %format!("{cause:#}"), "Keycloak is unavailable");
             }
-            Self::NotAndrewId { reason, claimed } => tracing::warn!(
+            Self::NotAndrewId { reason } => tracing::warn!(
                 reason,
-                claimed = ?claimed,
-                "refused a Keycloak sign-in that could not be matched to a CMU Andrew ID"
+                "refused a Keycloak sign-in that named no CMU Andrew ID"
             ),
             Self::LinkedElsewhere { andrew_id } => tracing::warn!(
                 andrew_id = %andrew_id,
@@ -385,7 +381,7 @@ impl OidcProvider {
             andrew_id_from = settings
                 .andrew_id_claim
                 .as_deref()
-                .unwrap_or("preferred_username with a matching CMU email"),
+                .unwrap_or("preferred_username"),
             "sign-in through Keycloak is configured"
         );
         Self {
@@ -552,7 +548,6 @@ impl OidcProvider {
             .ok_or_else(|| anyhow!("Keycloak returned no ID token"))?;
         let nonce = Nonce::new(nonce);
         let claims = self.verified_claims(&client, id_token, &nonce).await?;
-        log_email_verified(&claims);
         let identity = identity(&claims, self.settings.andrew_id_claim.as_deref())?;
         Ok(SignedIn {
             identity,
@@ -745,19 +740,6 @@ fn id_token_verifier(client: &SiteClient) -> IdTokenVerifier<'_, CoreJsonWebKey>
         .set_allowed_algs([ID_TOKEN_ALGORITHM])
 }
 
-/// One line per sign-in says whether tokens carry `email_verified`, which the Andrew ID check relies on. No personal data.
-fn log_email_verified(claims: &SiteClaims) {
-    let email_verified = match claims.email_verified() {
-        Some(true) => "true",
-        Some(false) => "false",
-        None => "missing",
-    };
-    tracing::info!(
-        email_verified,
-        "Keycloak sign-in: the ID token's email_verified claim"
-    );
-}
-
 fn identity(claims: &SiteClaims, andrew_id_claim: Option<&str>) -> Result<Identity, SignInError> {
     let andrew_id = andrew_id_of(claims, andrew_id_claim)?;
     let name = claims
@@ -774,7 +756,7 @@ fn identity(claims: &SiteClaims, andrew_id_claim: Option<&str>) -> Result<Identi
     })
 }
 
-/// The account's Andrew ID, only with proof that it is one. With `ANDREW_ID_CLAIM` set, that claim decides alone. Otherwise `preferred_username` counts only when the token's email is exactly that Andrew ID at andrew.cmu.edu or cmu.edu (ignoring case) and `email_verified` is not false: a username alone can come from an identity provider where people choose their own.
+/// The account's Andrew ID. With `ANDREW_ID_CLAIM` set, that claim decides alone. Otherwise it is `preferred_username`: the ScottyLabs realm takes usernames from CMU's directory (the LDAP `uid`), only its admins can change one, and people get in only through CMU's own sign-in, so the other ScottyLabs services read it the same way. The token's email is the person's preferred address in that directory, which often is not `<andrew id>@andrew.cmu.edu`, so it says nothing about the Andrew ID and is kept only as a contact address.
 fn andrew_id_of(claims: &SiteClaims, andrew_id_claim: Option<&str>) -> Result<String, SignInError> {
     if let Some(claim) = andrew_id_claim {
         return claims
@@ -785,36 +767,14 @@ fn andrew_id_of(claims: &SiteClaims, andrew_id_claim: Option<&str>) -> Result<St
             .and_then(normalize_andrew_id)
             .ok_or(SignInError::NotAndrewId {
                 reason: "no_andrew_id_claim",
-                claimed: None,
             });
     }
-    let Some(andrew_id) = claims
+    claims
         .preferred_username()
         .and_then(|username| normalize_andrew_id(username.as_str()))
-    else {
-        return Err(SignInError::NotAndrewId {
+        .ok_or(SignInError::NotAndrewId {
             reason: "username_not_an_andrew_id",
-            claimed: None,
-        });
-    };
-    let refuse = |reason: &'static str| SignInError::NotAndrewId {
-        reason,
-        claimed: Some(andrew_id.clone()),
-    };
-    if claims.email_verified() == Some(false) {
-        return Err(refuse("email_not_verified"));
-    }
-    let Some(email) = claims.email() else {
-        return Err(refuse("no_email"));
-    };
-    let email = email.as_str().trim().to_ascii_lowercase();
-    let matches = CMU_EMAIL_DOMAINS
-        .iter()
-        .any(|domain| email == format!("{andrew_id}@{domain}"));
-    if !matches {
-        return Err(refuse("email_not_andrew_id"));
-    }
-    Ok(andrew_id)
+        })
 }
 
 #[cfg(test)]

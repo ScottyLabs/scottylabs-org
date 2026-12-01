@@ -1265,8 +1265,8 @@ async fn keycloak_can_redirect_straight_to_the_callback(db: PgPool) {
 // Which accounts count as an Andrew ID
 
 #[sqlx::test(migrations = "./migrations")]
-async fn keycloak_sign_in_needs_a_cmu_andrew_id(db: PgPool) {
-    let (app, mock) = keycloak_app(&db, "kcdirector", Some(vec![ADMIN_GROUP])).await;
+async fn keycloak_sign_in_takes_the_andrew_id_from_the_username(db: PgPool) {
+    let (app, mock) = keycloak_app(&db, "kcdirector", None).await;
     // A director added by Andrew ID who has not signed in yet.
     let director = testing::user(
         &db,
@@ -1279,10 +1279,11 @@ async fn keycloak_sign_in_needs_a_cmu_andrew_id(db: PgPool) {
         .await
         .unwrap();
 
+    // The email is the person's preferred address in CMU's directory. Whatever it is, verified or not, the username decides.
     for (email, verified) in [
-        (Some("someone.else@gmail.com"), Some(true)),
-        (Some("kcdirectorx@andrew.cmu.edu"), Some(true)),
-        (Some("kcdirector@andrew.cmu.edu"), Some(false)),
+        (Some("kay.director@alumni.cmu.edu"), Some(true)),
+        (Some("kay@cs.cmu.edu"), Some(false)),
+        (Some("kcdirector@andrew.cmu.edu"), None),
         (None, None),
     ] {
         {
@@ -1290,56 +1291,59 @@ async fn keycloak_sign_in_needs_a_cmu_andrew_id(db: PgPool) {
             mock.email = email.map(str::to_owned);
             mock.email_verified = verified;
         }
-        let started = start_login(&app, &mock, "/portal/").await;
-        let res = finish_login(&app, &started, "good-code").await;
+        let cookie = keycloak_sign_in(&app, &mock).await;
+        let me = Req::get("/api/me")
+            .header("cookie", &cookie)
+            .send(&app)
+            .await;
+        assert_eq!(me.json["user"]["id"], director.id.to_string(), "{email:?}");
         assert_eq!(
-            res.header("location"),
-            Some("/portal/sign-in/?error=no_andrew_id"),
+            me.json["permissions"]["directorOf"],
+            json!(["events"]),
             "{email:?}"
         );
     }
-    // Nothing was linked or created, and nobody got a session or a role.
-    let linked: Option<String> = sqlx::query_scalar("SELECT keycloak_sub FROM users WHERE id = $1")
-        .bind(director.id)
-        .fetch_one(&db)
-        .await
-        .unwrap();
-    assert_eq!(linked, None);
+    // Every sign-in was the same person: the row added by Andrew ID, linked at the first one.
     let users: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
         .fetch_one(&db)
         .await
         .unwrap();
     assert_eq!(users, 1);
-    assert_eq!(session_count(&db).await, 0);
-    let admins: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM role_assignments WHERE role = 'admin'")
-            .fetch_one(&db)
-            .await
-            .unwrap();
-    assert_eq!(admins, 0);
-    assert_eq!(
-        testing::audit_summaries(&db).await,
-        [
-            "Refused a ScottyLabs sign-in as kcdirector: the account could not be matched to that CMU Andrew ID (email_not_andrew_id)",
-            "Refused a ScottyLabs sign-in as kcdirector: the account could not be matched to that CMU Andrew ID (email_not_andrew_id)",
-            "Refused a ScottyLabs sign-in as kcdirector: the account could not be matched to that CMU Andrew ID (email_not_verified)",
-            "Refused a ScottyLabs sign-in as kcdirector: the account could not be matched to that CMU Andrew ID (no_email)"
-        ]
-    );
 
-    // The CMU account itself signs in, with or without email_verified, on either CMU domain.
-    {
-        let mut mock = mock.lock().unwrap();
-        mock.email = Some("KCDirector@cmu.edu".into());
-        mock.email_verified = None;
+    // An account whose username is not an Andrew ID is refused, and nothing is linked or created.
+    let sessions = session_count(&db).await;
+    for username in ["kay@gmail.com", "kay director", ""] {
+        {
+            let mut mock = mock.lock().unwrap();
+            mock.subject = "sub-someone-else".into();
+            mock.username = username.into();
+            mock.email = Some("kcdirector@andrew.cmu.edu".into());
+            mock.email_verified = Some(true);
+        }
+        let started = start_login(&app, &mock, "/portal/").await;
+        let res = finish_login(&app, &started, "good-code").await;
+        assert_eq!(
+            res.header("location"),
+            Some("/portal/sign-in/?error=no_andrew_id"),
+            "{username:?}"
+        );
     }
-    let cookie = keycloak_sign_in(&app, &mock).await;
-    let me = Req::get("/api/me")
-        .header("cookie", &cookie)
-        .send(&app)
-        .await;
-    assert_eq!(me.json["user"]["id"], director.id.to_string());
-    assert_eq!(me.json["permissions"]["directorOf"], json!(["events"]));
+    let users: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(users, 1);
+    assert_eq!(session_count(&db).await, sessions);
+    let refusals: Vec<String> = testing::audit_summaries(&db)
+        .await
+        .into_iter()
+        .filter(|summary| summary.starts_with("Refused"))
+        .collect();
+    assert_eq!(
+        refusals,
+        ["Refused a ScottyLabs sign-in: the account named no CMU Andrew ID (username_not_an_andrew_id)";
+            3]
+    );
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -1362,7 +1366,7 @@ async fn a_configured_andrew_id_claim_decides(db: PgPool) {
         .await;
     assert_eq!(me.json["user"]["andrewId"], "kcclaim");
 
-    // Without the claim, the username and a matching email are not enough.
+    // Without the claim, the username is not enough while a claim is configured.
     {
         let mut mock = mock.lock().unwrap();
         mock.extra.clear();

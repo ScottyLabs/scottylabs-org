@@ -21,7 +21,7 @@ The sign-in page says `error=linked_elsewhere`, and the log says `refused a Keyc
 
 ## Keycloak was rebuilt and everyone's account changed
 
-Every person who signed in before gets `linked_elsewhere`. Reset every link and end every session; each person is linked again at their next sign-in, with the same proof:
+Every person who signed in before gets `linked_elsewhere`. Reset every link and end every session; each person is linked again at their next sign-in:
 
 ```sql
 BEGIN;
@@ -32,15 +32,12 @@ COMMIT;
 
 ## Someone gets "couldn't match this account to a CMU Andrew ID"
 
-The sign-in page says `error=no_andrew_id`; the activity log has "Refused a ScottyLabs sign-in as ..." with a reason, and the log line `refused a Keycloak sign-in that could not be matched to a CMU Andrew ID` has the same `reason`:
+The sign-in page says `error=no_andrew_id`; the activity log has "Refused a ScottyLabs sign-in: the account named no CMU Andrew ID" with a reason, and the log line `refused a Keycloak sign-in that named no CMU Andrew ID` has the same `reason`:
 
-- `email_not_andrew_id`: the account's email is not `<andrew id>@andrew.cmu.edu` or `<andrew id>@cmu.edu`. The person signed in with something other than their Andrew account.
-- `email_not_verified`: Keycloak says the email is not verified.
-- `no_email`: the token has no email. Check that the client still has the `email` scope.
-- `username_not_an_andrew_id`: the username is not shaped like an Andrew ID.
+- `username_not_an_andrew_id`: the token has no `preferred_username`, or it is not shaped like an Andrew ID. The portal takes the Andrew ID from the Keycloak username, which the realm fills from CMU's directory. Look the account up in Keycloak: a username such as an email address means it was not created from the directory.
 - `no_andrew_id_claim`: `ANDREW_ID_CLAIM` is set and the token lacks that claim. Check the Keycloak mapper.
 
-Each sign-in also logs `Keycloak sign-in: the ID token's email_verified claim` with `true`, `false` or `missing`, without personal data. If real CMU accounts show `missing` or `false`, or their email is not the Andrew ID, ask the Keycloak admins for a mapper that puts the Andrew ID from CMU's directory in its own claim, and set `ANDREW_ID_CLAIM` to that claim's name.
+The email on the account does not matter: it is the person's preferred address in CMU's directory and is only kept as a contact address.
 
 ## Keycloak sign-in is off in production
 

@@ -42,7 +42,7 @@ pub struct OidcSettings {
     pub oauth_relay_url: String,
     pub project_group: String,
     pub project_admin_group: String,
-    /// `ANDREW_ID_CLAIM`: an ID token claim that holds the Andrew ID, for example one a Keycloak mapper fills from CMU's directory. When set it decides alone; otherwise `preferred_username` counts only when the token's email is that Andrew ID at cmu.edu or andrew.cmu.edu.
+    /// `ANDREW_ID_CLAIM`: an ID token claim that holds the Andrew ID, for example one a Keycloak mapper fills from CMU's directory. When set it decides alone; otherwise the Andrew ID is `preferred_username`, which the ScottyLabs realm takes from CMU's directory.
     pub andrew_id_claim: Option<String>,
 }
 

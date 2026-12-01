@@ -222,19 +222,12 @@ async fn callback(
     response
 }
 
-/// Writes the audit entry for a refused identity: Keycloak vouched for the account, but it could not be matched to the Andrew ID it claims. Other failures are only logged (see the module comment). Never a code or token.
+/// Writes the audit entry for a refused identity: Keycloak vouched for the account, but it named no Andrew ID, or one linked to another account. Other failures are only logged (see the module comment). Never a code or token.
 async fn record_refusal(state: &AppState, error: &SignInError) {
     let summary = match error {
-        SignInError::NotAndrewId {
-            reason,
-            claimed: Some(andrew_id),
-        } => format!(
-            "Refused a ScottyLabs sign-in as {andrew_id}: the account could not be matched to that CMU Andrew ID ({reason})"
-        ),
-        SignInError::NotAndrewId {
-            reason,
-            claimed: None,
-        } => format!("Refused a ScottyLabs sign-in: the account named no CMU Andrew ID ({reason})"),
+        SignInError::NotAndrewId { reason } => {
+            format!("Refused a ScottyLabs sign-in: the account named no CMU Andrew ID ({reason})")
+        }
         SignInError::LinkedElsewhere { andrew_id } => format!(
             "Refused a ScottyLabs sign-in as {andrew_id}: that Andrew ID is linked to a different ScottyLabs account"
         ),
@@ -439,7 +432,7 @@ async fn sign_in(
     Ok(session)
 }
 
-/// Finds the person by Keycloak subject, then by Andrew ID (people can be added before they first sign in), else creates them. Name and email are refreshed from the token. `identity.andrew_id` has already been proven (see `oidc::andrew_id_of`).
+/// Finds the person by Keycloak subject, then by Andrew ID (people can be added before they first sign in), else creates them. Name and email are refreshed from the token. `identity.andrew_id` comes from `oidc::andrew_id_of`.
 pub async fn upsert_user(
     conn: &mut PgConnection,
     identity: &Identity,
