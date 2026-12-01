@@ -17,6 +17,7 @@ Open <http://localhost:5173>.
 
 The docs live in [`sites/docs`](./sites/docs/src/index.md) and deploy alongside the site. Run `docs` in the dev shell to read them at <http://localhost:8000>.
 
+- [User guide](./sites/docs/src/user-guide/index.md), for the people who edit the site in the portal
 - [Local development](./sites/docs/src/guides/local-development.md)
 - [Testing](./sites/docs/src/guides/testing.md)
 - [Deploying](./sites/docs/src/guides/deploying.md)

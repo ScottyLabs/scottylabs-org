@@ -5,6 +5,17 @@ docs_dir = "src"
 edit_uri = "_edit/main/sites/docs/src/"
 nav = [
   { "Home" = "index.md" },
+  { "User guide" = [
+    "user-guide/index.md",
+    "user-guide/the-site.md",
+    "user-guide/signing-in.md",
+    "user-guide/ticker.md",
+    "user-guide/committee-pages.md",
+    "user-guide/projects.md",
+    "user-guide/people.md",
+    "user-guide/feedback.md",
+    "user-guide/admin.md",
+  ] },
   { "Guides" = [
     "guides/local-development.md",
     "guides/testing.md",

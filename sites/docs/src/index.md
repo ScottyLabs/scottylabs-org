@@ -14,6 +14,7 @@ The three managed sections start hidden on scottylabs.org. An admin makes each o
 
 | If you want to | Read |
 | -- | -- |
+| Post, edit or publish something in the portal | [User guide](./user-guide/index.md) |
 | Run it on your machine | [Local development](./guides/local-development.md) |
 | Run the tests | [Testing](./guides/testing.md) |
 | Know what happens when you merge | [Deploying](./guides/deploying.md) |
