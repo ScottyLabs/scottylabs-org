@@ -38,7 +38,15 @@
           scottylabs = {
             project.name = "scottylabs-org";
 
-            rust.enable = true;
+            rust = {
+              enable = true;
+              # zune-jpeg decodes uploaded JPEGs with NEON intrinsics, which cranelift cannot compile.
+              cranelift.excludePackages = [
+                "rustls"
+                "zmij"
+                "zune-jpeg"
+              ];
+            };
             postgres.enable = true;
             garage.enable = true;
 
