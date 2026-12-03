@@ -49,7 +49,7 @@ Images can be JPEG, PNG or WebP, up to 5 MB. The service decodes and re-encodes 
 
 ## Sign-in
 
-People sign in with their ScottyLabs account through Keycloak. On previews and locally the redirect comes back through the shared relay (Ricochet); production uses its own callback.
+People sign in with their ScottyLabs account through Keycloak. The redirect comes back through a relay called Ricochet: one that runs beside the service locally, and the shared one for previews, staging and production.
 
 - The browser gets one `HttpOnly` session cookie. The database keeps only a hash of it.
 - A session ends after 12 hours without use, and after 7 days at most.

@@ -20,7 +20,7 @@ Written by governance's `oidc_client` feature. Keycloak sign-in turns on once al
 | -- | -- |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | This environment's Keycloak client |
 | `KEYCLOAK_URL`, `KEYCLOAK_REALM` | Where Keycloak is |
-| `OAUTH_RELAY_URL` | Where Keycloak sends people back to: the shared relay, or on production the site's own `/api/auth/callback` |
+| `OAUTH_RELAY_URL` | Where Keycloak sends people back to: the relay |
 | `PROJECT_ADMIN_GROUP` | The Keycloak group whose members are admins |
 | `PROJECT_GROUP` | The project's member group. Grants nothing in the portal |
 
@@ -31,7 +31,7 @@ None of these are secrets, and all are optional.
 | Variable | Values | What it does |
 | -- | -- | -- |
 | `PUBLIC_SECTIONS` | `all`, `none`, or any of `projects`, `committees`, `ticker` | Which sections are live before an admin has decided. Unset: all live on previews and locally, none on production |
-| `ALLOW_SHARED_RELAY` | `1` or `0` | `1` lets production sign in through the shared relay until it has its own callback |
+| `ALLOW_SHARED_RELAY` | `1` or `0` | `1` lets production sign in through the shared relay, and the production profile sets it. Unset or `0`: production signs in only when `OAUTH_RELAY_URL` is the site's own `/api/auth/callback` |
 | `GOVERNANCE_SYNC` | `1` or `0` | Turns the sync of Directors and heads from governance on or off. Unset: on everywhere except local development |
 | `SEED_DEMO_CONTENT` | `1` | Adds sample announcements and the sample people. On for previews and locally |
 | `PORTAL_DEV_LOGIN` | `1` | Allows signing in as a sample person. Never works on scottylabs.org |
