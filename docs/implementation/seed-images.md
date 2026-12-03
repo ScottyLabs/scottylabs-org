@@ -36,11 +36,10 @@ Images bundled in `sites/web/static/seed/` for seeded content, and the Figma ima
 | `5ef138f768f153b7c4dadb26ba2e818c44c7d94c` | `/seed/photos/t01.jpg` |
 | `f828d9732eceade0677d53bd431b32b2fd2e0e7d` | `/seed/photos/t03.jpg` |
 | `44022709140ac5b5259421825ac22f7d74913d51` | `/seed/photos/t04.jpg` |
-| `be246864ecb5599e76272f707e407629a6fbc198` | `/seed/photos/t05.jpg` |
 | `9dd34afb5692e9e3b754719d7072dab2b3b623b8` | `/seed/photos/t11.jpg` |
 | `096b900acb89b83449a2c6ba625fbf467b60297c` | `/seed/photos/t12.jpg` |
 
-Where the prototype used them:
+Where the prototype uses them:
 
 - Committee covers: events `c04`, outreach `c02`, tech `c10`, labrador `c13`, design `c05`, finance `t04`, foundry `c07` (all in `/seed/photos/`).
 - Project screenshots: `/seed/projects/<name>.jpg` for CMU Maps (`maps`), CMU Eats (`eats`), CMU Housing (`housing`), CMU Study (`study`), Bus Sign (`bussign`), TartanHacks (`tartanhacks`), Tartan Vote (`vote`), ScottyLabs Components (`components`), ScottyLabs Docs (`docs`), Orientation Quest (`quest`), CMU Courses (`courses`).

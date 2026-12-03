@@ -27,10 +27,6 @@
     "width": 1000,
     "height": 667
   },
-  "/seed/photos/c08.jpg": {
-    "width": 1000,
-    "height": 667
-  },
   "/seed/photos/c09.jpg": {
     "width": 1000,
     "height": 667
@@ -79,29 +75,13 @@
     "width": 1000,
     "height": 667
   },
-  "/seed/photos/t05.jpg": {
-    "width": 1000,
-    "height": 667
-  },
-  "/seed/photos/t06.jpg": {
-    "width": 1000,
-    "height": 1500
-  },
   "/seed/photos/t07.jpg": {
-    "width": 1000,
-    "height": 667
-  },
-  "/seed/photos/t08.jpg": {
     "width": 1000,
     "height": 667
   },
   "/seed/photos/t09.jpg": {
     "width": 1000,
     "height": 680
-  },
-  "/seed/photos/t10.jpg": {
-    "width": 1000,
-    "height": 667
   },
   "/seed/photos/t11.jpg": {
     "width": 1000,
