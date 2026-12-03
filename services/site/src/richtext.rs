@@ -116,7 +116,7 @@ mod tests {
         assert_eq!(clean(&"x".repeat(MAX_SOURCE_BYTES + 1)), Err(TooMuchMarkup));
         assert!(started.elapsed() < std::time::Duration::from_millis(100));
 
-        // The most markup allowed still parses quickly, and ordinary text is cleaned as before.
+        // The most markup allowed still parses quickly, and ordinary text comes out clean.
         let started = std::time::Instant::now();
         assert!(clean(&"<table>x".repeat(MAX_SOURCE_TAGS)).is_ok());
         assert!(

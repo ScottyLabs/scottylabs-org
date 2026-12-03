@@ -48,7 +48,7 @@
     if (me !== null && me.permissions.canUsePortal && canSeePeople(me.permissions)) {
       list.push({ label: "Your role and access", icon: Lock, href: "/portal/people/" });
     }
-    // When visitors see each new section of the public site.
+    // Which sections of the public site visitors see.
     if (me !== null && me.permissions.isAdmin) {
       list.push(
         { label: "Public site", icon: Globe, href: PUBLIC_SITE_SETTINGS },

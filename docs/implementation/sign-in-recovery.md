@@ -41,15 +41,15 @@ The email on the account does not matter: it is the person's preferred address i
 
 ## Keycloak sign-in is off in production
 
-Startup logs `Keycloak sign-in is off: on a production host Keycloak must redirect straight to this site's callback ...` and `/api/auth/config` says `oidc: false`. `OAUTH_RELAY_URL` names the shared Ricochet relay, and a production host uses a direct callback instead. The fix is in governance: give the prod client `https://scottylabs.org/api/auth/callback` as its only redirect URI and set the prod profile's `OAUTH_RELAY_URL` to the same URL, together (contract, "Ricochet relay"). Governance's `oidc_client.prod_redirect_uri` does both. Until it is applied, setting `ALLOW_SHARED_RELAY=1` in the prod profile turns sign-in on through the shared relay; the service then logs a warning at every start, and the setting should be removed once the direct callback is in place.
+Startup logs `Keycloak sign-in is off: on a production host OAUTH_RELAY_URL must be this site's callback ...` and `/api/auth/config` says `oidc: false`. `OAUTH_RELAY_URL` names the shared Ricochet relay and `ALLOW_SHARED_RELAY` is not `1`. Set `ALLOW_SHARED_RELAY=1` in the prod profile; the service then signs in through the relay and logs a warning at every start (contract, "Ricochet relay").
 
 ## A session must end now
 
-For a stolen cookie, someone who left, or anything suspicious:
+For a lost device, someone who left, or any session that should not continue:
 
 1. An admin signs the person out everywhere: `DELETE /api/people/<user id>/sessions` (recorded in the activity log). Their roles stay.
 
-1. If they are an admin through the Keycloak admin group, also remove them from the group in governance; otherwise their next sign-in, and any new session's check with Keycloak, gives the role back. Removing their last role on the People page also signs them out everywhere.
+1. If they should also stop being an admin, remove the admin role on the People page. The Keycloak admin group does not give it back while they stay in the group; remove them from the group in governance as well, so the two agree. Removing their last role on the People page also signs them out everywhere.
 
 1. Without a portal admin:
 

@@ -71,7 +71,7 @@ pub const PERSONAS: [Persona; 5] = [
     },
 ];
 
-/// Andrew IDs earlier seeds gave a persona, and the one it has now. Renamed in place, so a database seeded before keeps one Tech director and the persona keeps what it posted.
+/// Other Andrew IDs a seeded persona may be stored under, each with the one the persona has. Such a row is renamed in place, so the database keeps one Tech director and the persona keeps what it posted.
 const RENAMED_PERSONAS: [(&str, &str); 1] = [("anishp", "apallati")];
 
 pub fn persona(andrew_id: &str) -> Option<&'static Persona> {

@@ -4,9 +4,9 @@
   // inlined so the background never flashes blank
   import heroBg from "#lib/assets/hero-bg.svg?inline";
 
-  // The strip the home page had before the portal. Visitors see it, as it was, until an admin makes
-  // the ticker live (src/lib/site/sections.ts); the page's CSS picks one or the other from the
-  // state the service writes on <html>, before the first paint.
+  // The events strip. Visitors see it until an admin makes the ticker live
+  // (src/lib/site/sections.ts); the page's CSS picks one or the other from the state the service
+  // writes on <html>, before the first paint.
   const events = [
     {
       text: "Check out CollegeCart from the Labrador committee!",
@@ -116,7 +116,7 @@
     }
   }
   /* With the ticker, which shows while it is live and to people signed in to the portal (the same
-     test as data-sl-needs in app.css). The rules above are the home page from before it. */
+     test as data-sl-needs in app.css). The rules above are the home page without it. */
   :global(html:is(:not([data-sl-live]), [data-sl-live~="ticker"], [data-sl-viewer])) .hero-container {
     /* Clip without scrolling, so focusing an announcement in the ticker cannot shift the hero. */
     overflow: clip;

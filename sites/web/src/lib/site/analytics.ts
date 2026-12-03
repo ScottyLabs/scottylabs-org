@@ -1,4 +1,4 @@
-// Analytics for the public site (contract, Changes, "2026-11-25, client-side privacy and page headers"). PostHog counts page views on public pages and nothing else: no clicks, element text or form fields, no recordings or surveys, no settings or scripts from the analytics host, and nothing from the portal.
+// Analytics for the public site (see "Page headers and privacy" in docs/implementation/contract.md). PostHog counts page views on public pages and nothing else: no clicks, element text or form fields, no recordings or surveys, no settings or scripts from the analytics host, and nothing from the portal.
 //
 // - PostHog loads only when the page load starts on a public page, both public values are set, and the visitor has not asked not to be tracked (Do Not Track or Global Privacy Control). A page load that starts in the portal never loads it, even after the person moves on to public pages.
 // - Once it is loaded, moving into the portal is a full page load (see `opensInFull`, used by the root layout), so the portal never runs with PostHog in the page.

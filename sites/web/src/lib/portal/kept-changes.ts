@@ -44,7 +44,7 @@ export function keepChanges<T>(
   try {
     store?.setItem(PREFIX + key, JSON.stringify(kept));
   } catch {
-    // Storage full or blocked: the work cannot be kept, as before.
+    // Storage full or blocked: the work cannot be kept.
   }
 }
 

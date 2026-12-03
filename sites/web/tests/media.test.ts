@@ -187,7 +187,6 @@ Deno.test("videos embed from YouTube and Vimeo without tracking", () => {
 });
 
 Deno.test("committee and project pages play the same links", () => {
-  // These used to play on one kind of page and not the other.
   assert.notEqual(videoEmbed("https://youtu.be/abcdefg"), null);
   assert.equal(videoEmbed("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"), null);
 });

@@ -1,8 +1,8 @@
-//! Launch switches: which of the new public sections visitors see. The team collects content in the portal before the public sees it, and an admin makes each section live on the portal's Public site screen (`routes::site`), without a redeploy.
+//! Launch switches: which of three public sections visitors see. The team collects content in the portal before the public sees it, and an admin makes each section live on the portal's Public site screen (`routes::site`), without a redeploy.
 //!
 //! - Projects: the Projects page and every project page (`/projects/...`), and `GET /api/public/projects*`.
 //! - Committees: the Committees page and the committee pages (`/committees/...`), and `GET /api/public/committees*`.
-//! - Ticker: the news ticker under the home page hero, and `GET /api/public/ticker`. While it is hidden the home page shows the events strip from before the portal.
+//! - Ticker: the news ticker under the home page hero, and `GET /api/public/ticker`. While it is hidden the home page shows the events strip in its place.
 //!
 //! A section nobody has saved a state for follows the default: `PUBLIC_SECTIONS` when set ([`default_sections`]), otherwise live in local development and on `*.scottylabs.net` previews and hidden everywhere else, production included. A saved state always wins.
 //!

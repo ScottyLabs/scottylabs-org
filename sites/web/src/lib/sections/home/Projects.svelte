@@ -281,7 +281,7 @@
             {featuredProjects[panel.index].description}
           </span>
           <div class="panel__details__footer">
-            <!-- Shown once Projects is live (src/lib/site/sections.ts); until then the panel has its Visit link only, as before. -->
+            <!-- Shown once Projects is live (src/lib/site/sections.ts); until then the panel has its Visit link only. -->
             <a href={projectPath(featuredProjects[panel.index].slug)} data-sl-needs="projects">
               About {featuredProjects[panel.index].name}
             </a>

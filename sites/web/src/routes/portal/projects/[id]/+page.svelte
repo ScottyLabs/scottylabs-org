@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The project editor (Figma 109:6800, earlier 44:7922; phone 112:10399; spec PR-2 to PR-9).
+  // The project editor (Figma 109:6800; phone 112:10399; spec PR-2 to PR-9).
   // The draft saves itself a moment after each change. Admins and the owning committee's
   // directors publish; leads send it for approval. Visitors keep seeing the published version
   // until the draft is published.

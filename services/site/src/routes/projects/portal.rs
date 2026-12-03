@@ -342,7 +342,7 @@ pub(super) async fn editor_view(
     })
 }
 
-/// A stored doc as the editor receives it, cleaned again as approvals clean what they show: the description sanitized without bidirectional controls, links the editor would refuse dropped, and images from outside the site left out. Saving cleans on the way in; this keeps a bad row, from before a rule existed or written by hand, from reaching the browser.
+/// A stored doc as the editor receives it, cleaned again as approvals clean what they show: the description sanitized without bidirectional controls, links the editor would refuse dropped, and images from outside the site left out. Saving cleans on the way in; this keeps a stored row that breaks a rule, however it got there, from reaching the browser.
 fn cleaned_for_reading(mut doc: ProjectDoc) -> ProjectDoc {
     doc.description = without_direction_controls(&richtext::sanitize(&doc.description));
     doc.site_url = doc.site_url.and_then(|url| check_https_url(&url).ok());

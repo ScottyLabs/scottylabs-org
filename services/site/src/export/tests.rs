@@ -420,7 +420,7 @@ async fn the_archive_never_holds_secrets_or_session_material(db: PgPool) {
     let (app, state) = app_and_state(&db, config).await;
     let _cleanup = RemoveOnDrop(state.exports.dir().to_owned());
 
-    // The admin signs in with Keycloak, so the session keeps its tokens; another session has a CSRF token from before 0701; a sign-in is half done.
+    // The admin signs in with Keycloak, so the session keeps its tokens; another session carries a stored CSRF token; a sign-in is half done.
     let thomas_id: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE andrew_id = 'tkanz'")
         .fetch_one(&db)
         .await

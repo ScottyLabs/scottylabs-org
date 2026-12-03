@@ -1,4 +1,4 @@
-//! Seeds the ticker with the announcements from the design file once per database, recorded in `seed_markers`, so edits and deletions stick across restarts, even deleting every announcement. CollegeCart is always seeded, since it replaces the announcement that used to be hard-coded in `Hero.svelte`; the rest only with demo content.
+//! Seeds the ticker with the announcements from the design file once per database, recorded in `seed_markers`, so edits and deletions stick across restarts, even deleting every announcement. CollegeCart is always seeded, so the ticker carries the announcement that the events strip in `Hero.svelte` shows while the ticker is hidden; the rest only with demo content.
 
 use anyhow::Context;
 use chrono::{DateTime, TimeDelta, Utc};

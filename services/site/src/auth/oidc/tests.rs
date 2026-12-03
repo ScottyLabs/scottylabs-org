@@ -198,7 +198,7 @@ fn a_configured_andrew_id_claim_decides_alone() {
             Some("andrew_id"),
         )
     };
-    // The claim wins over the username, and the email no longer matters.
+    // The claim wins over the username, and the email does not matter.
     assert_eq!(
         with(Some("whatever"), json!({ "andrew_id": " TKanz " })).unwrap(),
         "tkanz"
@@ -281,7 +281,7 @@ async fn hanging_keycloak() -> (String, Arc<AtomicUsize>) {
     (base, accepted)
 }
 
-/// Answers every request with 500, like idp.scottylabs.org during the outage. Counts the requests.
+/// Answers every request with 500, like a Keycloak that is failing. Counts the requests.
 async fn broken_keycloak() -> (String, Arc<AtomicUsize>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());

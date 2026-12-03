@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Public site (admins): when visitors see each new section of scottylabs.org, the Projects
-  // pages, the committee pages and the home page ticker (services/site/src/launch.rs). Until a
-  // section is live, visitors see the site as it was, and everyone signed in to the portal sees it
-  // with a note that it is not public yet. The service decides every rule; this page asks it.
+  // Public site (admins): which sections of scottylabs.org visitors see: the Projects pages, the
+  // committee pages and the home page ticker (services/site/src/launch.rs). Until a section is
+  // live, visitors see the site without it, and everyone signed in to the portal sees it with a
+  // note that it is not public yet. The service decides every rule; this page asks it.
   import { onMount, tick } from "svelte";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Globe from "@lucide/svelte/icons/globe";

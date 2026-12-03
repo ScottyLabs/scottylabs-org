@@ -276,7 +276,7 @@ impl ImageRef {
         Ok(())
     }
 
-    /// The image with its description fitted to the one-line rules (see [`one_line`]), for images stored before those rules. Reading them back cleans the description instead of dropping the image, so an editor's next save keeps it.
+    /// The image with its description fitted to the one-line rules (see [`one_line`]), for stored images whose description breaks them. Reading them back cleans the description instead of dropping the image, so an editor's next save keeps it.
     pub fn readable(mut self) -> Self {
         self.alt = one_line(&self.alt, MAX_ALT_LEN);
         self
@@ -499,7 +499,7 @@ pub fn is_direction_control(c: char) -> bool {
     matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
-/// Rich text without bidirectional embeddings, overrides and isolates, for stored text read back from before they were refused.
+/// Rich text without bidirectional embeddings, overrides and isolates, for stored text that holds them. Saving refuses them.
 pub fn without_direction_controls(text: &str) -> String {
     if text.chars().any(is_direction_control) {
         text.chars().filter(|c| !is_direction_control(*c)).collect()

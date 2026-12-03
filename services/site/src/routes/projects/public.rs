@@ -118,7 +118,7 @@ impl PublishedRow {
 
 const PUBLISHED_COLUMNS: &str = "id, slug, featured, published, published_at";
 
-/// Published projects, featured first and then by name, optionally only those owned by one committee. For the Projects page and the committees track's projects block.
+/// Published projects, featured first and then by name, optionally only those owned by one committee. For the Projects page and a committee page's projects block.
 ///
 /// The committee is the published version's owner. The `committee` column follows the draft, so a project moved in an unpublished draft stays with its old committee until the move is published.
 pub async fn published_cards<'e>(
@@ -285,7 +285,7 @@ async fn project_page(state: &AppState, raw_slug: &str) -> AppResult<Response> {
         let body = PublicProjectResponse {
             project: Some(ProjectDetail {
                 card: row.card(),
-                // Saved descriptions refuse bidirectional controls; versions published before that may hold some.
+                // Saving refuses bidirectional controls in a description; a stored published version that holds some is sent without them.
                 description: without_direction_controls(&doc.description),
                 built_with: doc.built_with.clone(),
                 media: doc.media.iter().cloned().map(ImageRef::readable).collect(),

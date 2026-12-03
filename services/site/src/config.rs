@@ -195,7 +195,7 @@ pub fn may_use_shared_relay(app_url: &Url) -> bool {
     }
 }
 
-/// `ALLOW_SHARED_RELAY=1` lets a production host sign in through the shared relay until governance gives its prod client a direct callback; `0` or unset keeps the direct callback required.
+/// `ALLOW_SHARED_RELAY=1` lets a production host sign in through the shared relay; `0` or unset requires `OAUTH_RELAY_URL` to be the site's own callback.
 pub fn shared_relay_allowed(setting: Option<&str>) -> anyhow::Result<bool> {
     match setting.map(str::trim) {
         Some("1") => Ok(true),
@@ -204,7 +204,7 @@ pub fn shared_relay_allowed(setting: Option<&str>) -> anyhow::Result<bool> {
     }
 }
 
-/// Keeps Keycloak sign-in off on a production host whose `OAUTH_RELAY_URL` is not its own callback, with one error line saying what governance must change, unless `ALLOW_SHARED_RELAY=1`, which keeps it on and logs a warning at every start.
+/// Keeps Keycloak sign-in off on a production host whose `OAUTH_RELAY_URL` is not its own callback, with one error line naming the two settings, unless `ALLOW_SHARED_RELAY=1`, which keeps it on and logs a warning at every start.
 fn relay_guard(
     app_url: &Url,
     settings: OidcSettings,
@@ -223,14 +223,14 @@ fn relay_guard(
         tracing::warn!(
             oauth_relay_url = %settings.oauth_relay_url,
             client_id = %settings.client_id,
-            "Keycloak sign-in uses the shared relay on this production host because ALLOW_SHARED_RELAY=1. Remove the setting once governance gives this prod client the redirect URI {callback} and sets its prod OAUTH_RELAY_URL to the same URL"
+            "Keycloak sign-in uses the shared relay on this production host because ALLOW_SHARED_RELAY=1"
         );
         return Some(settings);
     }
     tracing::error!(
         oauth_relay_url = %settings.oauth_relay_url,
         client_id = %settings.client_id,
-        "Keycloak sign-in is off: on a production host Keycloak must redirect straight to this site's callback, not through the shared relay. In governance, give this prod client the redirect URI {callback} (oidc_client redirect_uris) and set its prod OAUTH_RELAY_URL to the same URL"
+        "Keycloak sign-in is off: on a production host OAUTH_RELAY_URL must be this site's callback, {callback}, or ALLOW_SHARED_RELAY must be 1 to sign in through the shared relay"
     );
     None
 }

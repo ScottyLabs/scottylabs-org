@@ -1,6 +1,6 @@
 //! Seeds the published projects from the approved Projects page designs (Figma "Option C v2") and the home page, with their screenshots and photos.
 //!
-//! A project is inserted only when no project has, or used to have, its address, so edits, renames and archiving survive restarts. Every repository and site link was checked to exist; links that did not resolve were left out. Terrier has no picture yet, so its card shows the monogram, as in the design.
+//! A project is inserted only when no project has, or used to have, its address, so edits, renames and archiving survive restarts. A project has a repository or site link only where one resolves. Terrier has no picture yet, so its card shows the monogram, as in the design.
 
 use serde_json::{Value, json};
 use sqlx::PgConnection;

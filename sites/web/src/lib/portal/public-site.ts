@@ -1,4 +1,4 @@
-// Words for the portal's Public site screen (/portal/site/), where admins make each new section of the public site live (services/site/src/launch.rs, src/lib/site/sections.ts). Kept free of
+// Words for the portal's Public site screen (/portal/site/), where admins choose which sections of the public site are live (services/site/src/launch.rs, src/lib/site/sections.ts). Kept free of
 // Svelte so the copy can be tested.
 
 import type { PublicSection, PublicSectionState, PublicSectionStatus } from "../api/types.ts";

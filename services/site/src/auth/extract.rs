@@ -41,7 +41,7 @@ struct SessionUser {
     dev_key_fingerprint: Option<Vec<u8>>,
     /// The person has signed in here with Keycloak at some point (`users.keycloak_linked_at`), so on previews dev sign-in may not act as them.
     keycloak_linked: bool,
-    /// The CSRF token a release before 0701 stored and gave the browser, accepted while such a session lasts.
+    /// The stored CSRF token of a session that carries one (`sessions.legacy_csrf_token`), accepted while the session lasts.
     legacy_csrf_token: Option<String>,
     /// Keycloak confirmed the session recently enough for an admin role from the Keycloak group to count.
     group_admin_trusted: bool,

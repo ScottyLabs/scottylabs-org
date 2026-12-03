@@ -1,5 +1,5 @@
 //! Sign-in, sessions and the request extractors for signed-in people.
-//! Owned by the platform track (docs/implementation/contract.md).
+//! See "Auth" in docs/implementation/contract.md.
 
 pub mod csrf;
 pub mod extract;
@@ -23,7 +23,7 @@ pub struct Viewer {
     pub email: Option<String>,
     pub session_id: Uuid,
     pub csrf_token: String,
-    /// What a release before 0701 sent as this session's CSRF token, still accepted for tabs it loaded. `None` for sessions made since.
+    /// The session's stored CSRF token (`sessions.legacy_csrf_token`), accepted beside `csrf_token` for tabs that hold it. `None` for a session that carries none.
     pub legacy_csrf_token: Option<String>,
     pub auth_mode: AuthMode,
     pub roles: Vec<Assignment>,

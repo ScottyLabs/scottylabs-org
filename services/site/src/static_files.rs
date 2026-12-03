@@ -325,7 +325,7 @@ async fn not_public_page(config: &Config, root: &Path, gate: &Gate) -> Response 
     ))
 }
 
-/// How a page may be cached, given the switches and who asked. While a section is hidden, someone signed in to the portal gets a page nobody else may (it shows them the hidden sections, and names their role), and a hidden section's page is also kept out of search engines. Everyone else gets the page as before, which caches must keep apart from editors' (`Vary: Cookie`).
+/// How a page may be cached, given the switches and who asked. While a section is hidden, someone signed in to the portal gets a page nobody else may (it shows them the hidden sections, and names their role), and a hidden section's page is also kept out of search engines. Everyone else gets the page with its usual cache rules, which caches must keep apart from editors' (`Vary: Cookie`).
 fn for_visitor(response: Response, gate: &Gate, section: Option<PublicSection>) -> Response {
     if !gate.varies() {
         return response;
@@ -648,7 +648,7 @@ fn page_policy(config: &Config, audience: Audience, html: &str) -> Option<Header
 ///
 /// Style attributes are allowed inline (`style-src-attr`): Svelte writes them into prerendered pages and into the markup it creates in the browser, for `style:` directives and the like, and a style attribute cannot load anything that the other directives refuse. Stylesheets and `<style>` elements must come from this origin.
 ///
-/// Connections go to this origin, and from public pages also to the PostHog host when analytics are on. Frames, plugins, `<base>` and form targets are locked down as before, with the Keycloak origin as a form target when sign-in is configured.
+/// Connections go to this origin, and from public pages also to the PostHog host when analytics are on. Frames, plugins, `<base>` and form targets are locked down, with the Keycloak origin as a form target when sign-in is configured.
 pub fn content_security_policy(
     config: &Config,
     audience: Audience,

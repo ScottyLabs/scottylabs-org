@@ -1,6 +1,6 @@
 //! CSRF token and Origin checks for writes under /api.
 //!
-//! Every POST, PUT, PATCH and DELETE must come from this site's origin when the browser says where it came from, and must carry the session's CSRF token in `X-CSRF-Token` whenever a valid session cookie is sent. The token is derived from the session cookie (`session::csrf_token_for`), so the database holds nothing that passes this check, except for sessions from releases that stored the token: their stored token (`sessions.legacy_csrf_token`) still passes, so tabs opened before a deploy keep saving, until those sessions end within seven days. Dev login and its persona list are exempt from the token because they run before a session exists; they still get the Origin check, and their JSON bodies cannot be sent by a cross-site form.
+//! Every POST, PUT, PATCH and DELETE must come from this site's origin when the browser says where it came from, and must carry the session's CSRF token in `X-CSRF-Token` whenever a valid session cookie is sent. The token is derived from the session cookie (`session::csrf_token_for`), so the database holds nothing that passes this check, except for sessions that carry a stored token (`sessions.legacy_csrf_token`): it passes too, so a tab that holds it keeps saving until the session ends, within seven days. New sessions carry none. Dev login and its persona list are exempt from the token because they run before a session exists; they still get the Origin check, and their JSON bodies cannot be sent by a cross-site form.
 
 use axum::extract::{OriginalUri, Request, State};
 use axum::http::header::ORIGIN;
@@ -146,7 +146,7 @@ mod tests {
         let app = testing::app(db.clone()).await;
         let old = testing::user(&db, "oldtab", &[(Role::Admin, None)]).await;
         let new = testing::user(&db, "newtab", &[(Role::Admin, None)]).await;
-        // What 0902 copies for sessions a release before 0701 made, whose /api/me sent the stored token.
+        // A session that carries a stored token, which its tab holds.
         sqlx::query(
             "UPDATE sessions SET legacy_csrf_token = 'stored-token-from-an-old-release' WHERE user_id = $1",
         )
@@ -161,7 +161,7 @@ mod tests {
             .await;
         assert_eq!(res.status, StatusCode::NO_CONTENT);
 
-        // A session made since stores an unused value that never passes.
+        // A new session stores an unused value that never passes.
         let stored: String =
             sqlx::query_scalar("SELECT csrf_token FROM sessions WHERE user_id = $1")
                 .bind(new.id)

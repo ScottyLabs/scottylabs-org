@@ -15,7 +15,7 @@ use crate::models::Role;
 use crate::state::AppState;
 use crate::testing::{self, Req};
 
-/// A socket directory that does not exist: the outage's "No such file or directory".
+/// A socket directory that does not exist, so connecting fails with "No such file or directory".
 const NOWHERE: &str = "postgresql:///nowhere?host=/nonexistent/sl-site-test";
 
 /// A tiny build with a home page and the SPA shell, removed when dropped.

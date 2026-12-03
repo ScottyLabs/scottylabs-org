@@ -215,7 +215,7 @@ mod tests {
     use super::*;
     use crate::error::AppError;
 
-    /// A socket directory that does not exist: the incident's "No such file or directory".
+    /// A socket directory that does not exist, so connecting fails with "No such file or directory".
     const NOWHERE: &str = "postgresql:///nowhere?host=/nonexistent/sl-site-test";
 
     #[sqlx::test(migrations = "./migrations")]

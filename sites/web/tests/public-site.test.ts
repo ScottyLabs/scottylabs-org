@@ -1,4 +1,4 @@
-// Tests for the words on the portal's Public site screen (src/lib/portal/public-site.ts), where admins make each new section of the public site live. Run from sites/web with `deno test -A tests/`.
+// Tests for the words on the portal's Public site screen (src/lib/portal/public-site.ts), where admins choose which sections of the public site are live. Run from sites/web with `deno test -A tests/`.
 // The type-aware linter cannot see Deno's globals or node:assert's types, so calls on them read as untyped here.
 /* oxlint-disable typescript/no-unsafe-call, typescript/no-unsafe-member-access */
 

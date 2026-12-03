@@ -48,7 +48,7 @@ pub fn router() -> Router<AppState> {
 /// A lock older than this without a heartbeat is free for anyone to take.
 pub const LOCK_MINUTES: i32 = 5;
 
-/// A stored page as it is sent to a browser: text bodies sanitized again and without bidirectional controls, so a bad row, from before a rule existed or written by hand, never reaches the editor or a visitor as markup. Saving cleans on the way in; this is the second line, as approvals clean the snapshots they show.
+/// A stored page as it is sent to a browser: text bodies sanitized again and without bidirectional controls, so a stored row that breaks a rule, however it got there, never reaches the editor or a visitor as markup. Saving cleans on the way in; this is the second line, as approvals clean the snapshots they show.
 fn cleaned_for_reading(mut doc: CommitteePageDoc) -> CommitteePageDoc {
     for block in &mut doc.blocks {
         if let BlockContent::Text(text) = &mut block.content {
