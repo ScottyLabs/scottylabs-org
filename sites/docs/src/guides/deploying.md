@@ -29,7 +29,7 @@ Three things are different on scottylabs.org:
 
 - **The managed sections start hidden.** Projects, Committees and the ticker stay off the public site until an admin makes each one live from the portal's Public site screen. See [launch switches](../reference/architecture.md#launch-switches).
 - **No sample people.** Sample sign-in can't be turned on there.
-- **Sign-in needs its own callback.** Governance's `oidc_client` feature writes the Keycloak settings for every environment. On production the service expects `OAUTH_RELAY_URL` to be the site's own address, `https://scottylabs.org/api/auth/callback`, which governance sets when the project has a `prod_redirect_uri`. Until then the portal's sign-in page says sign-in isn't set up; the public site is unaffected. `ALLOW_SHARED_RELAY=1` lets production sign in through the shared relay in the meantime.
+- **Sign-in needs one more setting.** Governance's `oidc_client` feature writes the Keycloak settings for every environment, and they all point at the shared relay. On production the service keeps Keycloak sign-in off unless `ALLOW_SHARED_RELAY=1` is in the profile or `OAUTH_RELAY_URL` is the site's own address, `https://scottylabs.org/api/auth/callback`. The production profile sets `ALLOW_SHARED_RELAY=1`. Without either, the portal's sign-in page says sign-in isn't set up; the public site is unaffected.
 
 ## Changing a setting
 
